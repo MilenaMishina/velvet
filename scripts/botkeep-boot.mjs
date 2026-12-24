@@ -2,7 +2,7 @@
 /**
  * Deployment entry point for BotKeep.
  *
- * - installs dependencies if missing
+ * - installs dependencies if missing or package.json changed
  * - builds if there is no production build or NEXT_PUBLIC_* changed
  * - serves Next on 0.0.0.0:$SERVER_PORT (or $PORT / 3000)
  */
@@ -20,7 +20,30 @@ function run(label, command, args) {
   if (r.status !== 0) fail(`${label} failed with exit code ${r.status}`);
 }
 
-if (!existsSync(nextBin)) run('installing dependencies', 'npm', ['ci', '--include=dev']);
+/**
+ * Dependencies are installed when node_modules is missing OR when any package declared
+ * in package.json is absent / at a different version. Needed because the BotKeep GitHub
+ * sync only overwrites source files — new packages (three, @pixiv/three-vrm, …) would
+ * otherwise never reach node_modules and the build would fail.
+ */
+function depsOutOfSync() {
+  if (!existsSync(path.join(root, 'node_modules'))) return true;
+  let pkg;
+  try { pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')); } catch { return true; }
+  const declared = { ...(pkg.dependencies || {}), ...(pkg.devDependencies || {}) };
+  for (const [name, want] of Object.entries(declared)) {
+    const manifest = path.join(root, 'node_modules', ...name.split('/'), 'package.json');
+    if (!existsSync(manifest)) return true;
+    try {
+      const have = JSON.parse(readFileSync(manifest, 'utf8')).version;
+      const wanted = String(want).replace(/^[\^~=v]/, '');
+      if (want && have !== wanted) return true;
+    } catch { return true; }
+  }
+  return false;
+}
+
+if (depsOutOfSync()) run('installing dependencies', 'npm', ['ci', '--include=dev']);
 
 const fingerprint = JSON.stringify({
   siteUrl: process.env.NEXT_PUBLIC_SITE_URL ?? '',

@@ -175,7 +175,7 @@ The DB schema/settings/sites seed themselves on first request (`ensureBooted()`)
 
 BotKeep workload `velvet` (id in `.env.local`: `BOTKEEP_WORKLOAD_ID`) runs **`npm start` → `node scripts/botkeep-boot.mjs`**:
 
-1. installs deps if `node_modules/next` missing (`npm ci --include=dev`)
+1. installs deps if `node_modules` is missing **or any package in `package.json` is absent / at a different version** (`npm ci --include=dev`) — needed because the GitHub sync only overwrites source files, so new packages (e.g. `three`, `@pixiv/three-vrm`) would otherwise never be installed
 2. **builds only if `.next/BUILD_ID` is missing OR `NEXT_PUBLIC_SITE_URL`/`NEXT_PUBLIC_SITE_NAME` changed** (fingerprint in `.next/.public-env`)
 3. serves `next start -H 0.0.0.0 -p $SERVER_PORT`
 
