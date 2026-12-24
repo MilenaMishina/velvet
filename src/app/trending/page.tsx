@@ -56,7 +56,7 @@ export default async function TrendingPage() {
                       <span className="mt-1 flex items-center gap-3 text-xs text-foreground-subtle">
                         <span className="inline-flex items-center gap-1"><Play className="size-3" aria-hidden />{formatCompactNumber(post.views)}</span>
                         <span className="inline-flex items-center gap-1 text-primary"><Heart className="size-3" aria-hidden />{formatCompactNumber(post.likes)}</span>
-                        <span>{post.mediaCount > 1 ? `${post.mediaCount} videos` : 'video'}</span>
+                        <span>{post.kind === 'gallery' ? (post.photoCount === 1 ? '1 photo' : `${post.photoCount} photos`) : post.mediaCount > 1 ? `${post.mediaCount} videos${post.photoCount > 0 ? ` · ${post.photoCount} photos` : ''}` : post.photoCount > 0 ? `video · ${post.photoCount} photos` : 'video'}</span>
                       </span>
                     </span>
                   </Link>

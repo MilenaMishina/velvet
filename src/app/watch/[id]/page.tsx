@@ -3,10 +3,12 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ArrowUpRight, Calendar, Film, Images, Layers } from 'lucide-react';
 
+import { LikeButton } from '@/components/LikeButton';
+import { PhotoGallery } from '@/components/PhotoGallery';
 import { PostCard } from '@/components/PostCard';
 import { WatchPlayer } from '@/components/WatchPlayer';
 import { getCurrentUser } from '@/lib/auth';
-import { formatCompactNumber, formatDuration, formatRelativeTime } from '@/lib/format';
+import { formatCompactNumber, formatRelativeTime } from '@/lib/format';
 import { getPostById, likedPostIds, relatedPosts } from '@/lib/queries';
 
 export const dynamic = 'force-dynamic';
@@ -22,8 +24,10 @@ export default async function WatchPage({ params, searchParams }: { params: { id
   if (!post || post.kind === 'unknown') notFound();
   const [user, related] = await Promise.all([getCurrentUser(), relatedPosts(post, 8)]);
   const likedSet = user ? await likedPostIds(user.id) : new Set<string>();
-  const images = post.media.map((m) => m.thumbnailUrl).filter(Boolean) as string[];
-  const isGalleryOnly = post.kind === 'gallery';
+  // post.photos: every image on a gallery post; on a video post, the extra photos beyond the video posters.
+  const photos = post.photos;
+  const isGalleryOnly = post.kind === 'gallery' && post.media.length === 0;
+  const liked = likedSet.has(post.id);
 
   return (
     <div className="mx-auto max-w-[1720px] px-4 py-6 sm:px-6 lg:px-8">
@@ -39,23 +43,25 @@ export default async function WatchPage({ params, searchParams }: { params: { id
         <div className="min-w-0 space-y-6">
           {/* ── Player / gallery ─────────────────────────────────────────── */}
           {isGalleryOnly ? (
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-              {images.map((src, i) => (
-                <a key={src} href={src} target="_blank" rel="noopener noreferrer" className="group relative block aspect-[3/4] overflow-hidden rounded-card border border-line bg-surface-sunken">
-                  <img src={src} alt={`${post.title} — photo ${i + 1}`} loading={i < 3 ? 'eager' : 'lazy'} className="size-full object-cover transition-transform duration-500 group-hover:scale-[1.03]" />
-                </a>
-              ))}
-            </div>
+            <>
+              <PhotoGallery photos={photos} title={post.title} />
+              <LikeButton postId={post.id} initialLikes={post.likes} initialLiked={liked} signedIn={Boolean(user)} />
+            </>
           ) : (
-            <WatchPlayer
-              postId={post.id}
-              media={post.media}
-              initialMediaId={searchParams.v}
-              initialViews={post.views}
-              initialLikes={post.likes}
-              initialLiked={likedSet.has(post.id)}
-              signedIn={Boolean(user)}
-            />
+            <>
+              <WatchPlayer
+                postId={post.id}
+                media={post.media}
+                initialMediaId={searchParams.v}
+                initialViews={post.views}
+                initialLikes={post.likes}
+                initialLiked={liked}
+                signedIn={Boolean(user)}
+              />
+              {photos.length > 0 ? (
+                <PhotoGallery photos={photos} title={post.title} heading="Photos in this post" compact />
+              ) : null}
+            </>
           )}
 
           <div>
@@ -63,7 +69,7 @@ export default async function WatchPage({ params, searchParams }: { params: { id
             <div className="mt-3 flex flex-wrap items-center gap-2 text-xs font-semibold text-foreground-muted">
               <Link href={`/s/${post.siteId}`} className="rounded-pill px-3 py-1.5 text-white" style={{ background: `linear-gradient(120deg, ${post.siteAccent}, ${post.siteAccent}cc)` }}>{post.siteName}</Link>
               {post.kind === 'video' ? <span className="inline-flex items-center gap-1.5 rounded-pill border border-line px-3 py-1.5"><Film className="size-3.5" aria-hidden />{post.mediaCount} {post.mediaCount === 1 ? 'video' : 'videos'}</span> : null}
-              {post.kind === 'gallery' ? <span className="inline-flex items-center gap-1.5 rounded-pill border border-line px-3 py-1.5"><Images className="size-3.5" aria-hidden />{images.length} photos</span> : null}
+              {photos.length > 0 ? <span className="inline-flex items-center gap-1.5 rounded-pill border border-line px-3 py-1.5"><Images className="size-3.5" aria-hidden />{photos.length} {photos.length === 1 ? 'photo' : 'photos'}</span> : null}
               <span className="inline-flex items-center gap-1.5 rounded-pill border border-line px-3 py-1.5"><Calendar className="size-3.5" aria-hidden /><span suppressHydrationWarning>{formatRelativeTime(post.publishedAt ?? post.scrapedAt)}</span></span>
               <a href={post.url} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex items-center gap-1 rounded-pill border border-line px-3 py-1.5 transition-colors hover:border-primary/60 hover:text-primary">
                 Open on {post.siteDomain} <ArrowUpRight className="size-3" aria-hidden />

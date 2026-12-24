@@ -44,6 +44,11 @@ export interface PostCard {
   thumbnailUrl: string | null;
   mediaCount: number;
   media: PostMedia[];
+  /** Every image the post published, in order. For video posts the first `media.length` entries are the per-video posters; the rest (and all of them on gallery posts) are photos. */
+  images: string[];
+  /** Photos that are not a video poster — the whole set on a gallery post, the extras on a mixed post. */
+  photos: string[];
+  photoCount: number;
   categories: string[];
   views: number;
   likes: number;
@@ -68,6 +73,12 @@ type Row = Record<string, unknown>;
 
 function rowToPost(r: Row, siteAccent = '#FF3D7F'): PostCard {
   const media = (Array.isArray(r.media) ? r.media : []) as PostMedia[];
+  const images = (Array.isArray(r.images) ? r.images : []).filter((x): x is string => typeof x === 'string' && x.length > 0);
+  const kind = String(r.kind ?? 'post');
+  // Gallery posts: every image is a photo. Video posts: the first media.length images are the video posters,
+  // the images after that are extra photos (mixed posts).
+  const photos = kind === 'gallery' ? images : images.slice(media.length);
+  const photoCount = photos.length;
   return {
     id: String(r.id),
     siteId: String(r.site_id),
@@ -75,12 +86,15 @@ function rowToPost(r: Row, siteAccent = '#FF3D7F'): PostCard {
     siteAccent: String(r.site_accent ?? siteAccent),
     slug: String(r.slug),
     url: String(r.url),
-    kind: String(r.kind ?? 'post'),
+    kind,
     title: String(r.title),
     description: r.description == null ? null : String(r.description),
     thumbnailUrl: r.thumbnail_url == null ? null : String(r.thumbnail_url),
     mediaCount: Number(r.media_count ?? media.length),
     media,
+    images,
+    photos,
+    photoCount,
     categories: (Array.isArray(r.categories) ? r.categories : []).map(String),
     views: Number(r.views ?? 0),
     likes: Number(r.likes ?? 0),

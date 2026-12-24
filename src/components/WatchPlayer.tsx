@@ -1,8 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Heart, Loader2, Play } from 'lucide-react';
+import { Play } from 'lucide-react';
 
+import { LikeButton } from '@/components/LikeButton';
 import { formatCompactNumber } from '@/lib/format';
 import type { PostMedia } from '@/lib/queries';
 import { cn } from '@/lib/utils';
@@ -29,10 +30,6 @@ export function WatchPlayer({ postId, media, initialMediaId, initialViews, initi
   const [idx, setIdx] = useState(startIdx >= 0 ? startIdx : 0);
   const current = media[idx] ?? media[0];
   const [views, setViews] = useState(initialViews);
-  const [likes, setLikes] = useState(initialLikes);
-  const [liked, setLiked] = useState(initialLiked);
-  const [likeBusy, setLikeBusy] = useState(false);
-  const [likeNote, setLikeNote] = useState<string | null>(null);
   const [viewCounted, setViewCounted] = useState(false);
   const watchedRef = useRef(0);
   const countingRef = useRef(false);
@@ -75,17 +72,6 @@ export function WatchPlayer({ postId, media, initialMediaId, initialViews, initi
   // Reset watch accumulator when switching videos.
   useEffect(() => { watchedRef.current = 0; }, [idx]);
 
-  const toggleLike = async () => {
-    if (!signedIn) { setLikeNote('Sign in to like posts.'); return; }
-    if (likeBusy) return;
-    setLikeBusy(true); setLikeNote(null);
-    try {
-      const res = await fetch('/api/likes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ postId }) });
-      const j = await res.json();
-      if (!res.ok) { setLikeNote(j?.error || 'Could not save your like.'); return; }
-      setLiked(Boolean(j.data.liked)); setLikes(Number(j.data.likes ?? likes));
-    } catch { setLikeNote('Could not save your like.'); } finally { setLikeBusy(false); }
-  };
 
   if (!current) {
     return <div className="grid aspect-video w-full place-items-center rounded-card border border-line bg-surface text-sm text-foreground-subtle">No playable media found for this post.</div>;
@@ -143,22 +129,10 @@ export function WatchPlayer({ postId, media, initialMediaId, initialViews, initi
       ) : null}
 
       <div className="flex flex-wrap items-center gap-3">
-        <button
-          type="button"
-          onClick={() => void toggleLike()}
-          aria-pressed={liked}
-          disabled={likeBusy}
-          className={cn('inline-flex items-center gap-2 rounded-pill px-5 py-2.5 text-sm font-bold transition-colors', liked ? 'signal-gradient text-primary-foreground shadow-glow' : 'border border-line bg-surface text-foreground-muted hover:border-primary/60 hover:text-foreground')}
-        >
-          {likeBusy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Heart className="size-4" fill={liked ? 'currentColor' : 'none'} aria-hidden />}
-          {liked ? 'Liked' : 'Like'}
-          <span className="tabular-nums opacity-80">{formatCompactNumber(likes)}</span>
-        </button>
+        <LikeButton postId={postId} initialLikes={initialLikes} initialLiked={initialLiked} signedIn={signedIn} />
         <span className="rounded-pill border border-line px-3.5 py-2 text-xs font-semibold text-foreground-muted">
           <span className="tabular-nums text-foreground">{formatCompactNumber(views)}</span> views
         </span>
-        {!signedIn ? <a href={`/login?next=/watch/${postId}`} className="text-xs font-semibold text-primary hover:underline">Sign in to like</a> : null}
-        {likeNote ? <span className="text-xs text-warning">{likeNote}</span> : null}
       </div>
     </div>
   );

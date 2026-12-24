@@ -54,9 +54,15 @@ export function PostCard({ post, priority, rank, size = 'default' }: PostCardPro
             </span>
           )}
 
-          {post.mediaCount > 1 ? (
+          {post.kind === 'gallery' ? (
+            post.photoCount >= 1 ? (
+              <span className="absolute right-2 top-2 rounded-md bg-black/70 px-1.5 py-0.5 text-[0.63rem] font-bold text-white backdrop-blur-sm">
+                {post.photoCount} {post.photoCount === 1 ? 'photo' : 'photos'}
+              </span>
+            ) : null
+          ) : post.mediaCount > 1 || post.photoCount > 0 ? (
             <span className="absolute right-2 top-2 rounded-md bg-black/70 px-1.5 py-0.5 text-[0.63rem] font-bold text-white backdrop-blur-sm">
-              {post.mediaCount} videos
+              {post.mediaCount} {post.mediaCount === 1 ? 'video' : 'videos'}{post.photoCount > 0 ? ` · ${post.photoCount} ${post.photoCount === 1 ? 'photo' : 'photos'}` : ''}
             </span>
           ) : null}
 
