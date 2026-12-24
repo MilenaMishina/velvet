@@ -4,7 +4,7 @@ import type { NextRequest } from 'next/server';
 
 import { isAdminRequest } from '@/lib/admin';
 import { serverEnv } from '@/lib/env';
-import { query } from '@/lib/db';
+import { invalidateCaches, query } from '@/lib/db';
 import { listGallery } from '@/lib/queries';
 import { deleteObject, uploadObject } from '@/lib/supabase';
 
@@ -42,6 +42,7 @@ export async function POST(request: NextRequest) {
     `INSERT INTO gallery_items (id, title, caption, image_url, storage_path, position) VALUES ($1, $2, $3, $4, $5, $6)`,
     [id, title || null, caption || null, up.publicUrl, path, pos],
   );
+  invalidateCaches();
   return NextResponse.json({ data: { id, imageUrl: up.publicUrl } });
 }
 
@@ -59,6 +60,7 @@ export async function PATCH(request: NextRequest) {
   if (typeof body.caption === 'string') { params.push(body.caption.trim() || null); sets.push(`caption = $${params.length}`); }
   if (!sets.length) return NextResponse.json({ ok: true });
   params.push(id);
+  invalidateCaches();
   await query(`UPDATE gallery_items SET ${sets.join(', ')} WHERE id = $${params.length}`, params);
   return NextResponse.json({ ok: true });
 }
@@ -70,5 +72,6 @@ export async function DELETE(request: NextRequest) {
   const row = await query<{ storage_path: string | null }>(`DELETE FROM gallery_items WHERE id = $1 RETURNING storage_path`, [id]);
   const path = row.rows[0]?.storage_path;
   if (path) await deleteObject(serverEnv.galleryBucket, path);
+  invalidateCaches();
   return NextResponse.json({ ok: true });
 }

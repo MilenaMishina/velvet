@@ -1,5 +1,5 @@
 import { ensureBooted } from '@/lib/boot';
-import { many, one, query } from '@/lib/db';
+import { cached, many, one, query } from '@/lib/db';
 import { ensureSites } from '@/lib/scraper/sites';
 
 export interface SiteInfo {
@@ -114,6 +114,10 @@ const POST_SELECT = `
 
 export async function listSitesWithCounts(): Promise<SiteInfo[]> {
   await ensureBooted();
+  return cached('sites-with-counts', 30_000, listSitesWithCountsUncached);
+}
+
+async function listSitesWithCountsUncached(): Promise<SiteInfo[]> {
   await ensureSites();
   const rows = await many<Row>(`
     SELECT s.id, s.name, s.domain, s.base_url, s.tagline, s.description, s.logo_url, s.accent, s.accent_2, s.enabled, s.position, s.aspect_ratio,
@@ -177,6 +181,14 @@ export interface PostPage {
 
 export async function listPosts(params: ListPostsParams = {}): Promise<PostPage> {
   await ensureBooted();
+  const cacheKey = 'posts:' + JSON.stringify([
+    params.siteId || '', params.category || '', params.kind || '', params.sort || 'newest',
+    params.page || 1, params.perPage || 24, params.excludePinned ? 1 : 0, (params.q || '').toLowerCase(),
+  ]);
+  return cached(cacheKey, params.q ? 20_000 : 12_000, () => listPostsUncached(params));
+}
+
+async function listPostsUncached(params: ListPostsParams): Promise<PostPage> {
   const page = Math.max(1, params.page ?? 1);
   const perPage = Math.min(60, Math.max(1, params.perPage ?? 24));
   const sort: SortKey = params.sort ?? 'newest';
@@ -202,15 +214,20 @@ export async function listPosts(params: ListPostsParams = {}): Promise<PostPage>
         (SELECT COUNT(*) FROM post_views v WHERE v.post_id = p.id AND v.created_at >= NOW() - INTERVAL '7 days') AS v7
     ) t ON TRUE` : '';
 
-  const totalRow = await one<{ n: number }>(`SELECT COUNT(*)::int AS n FROM posts p ${whereSql}`, values);
-  const total = totalRow?.n ?? 0;
+  // One round-trip: total via a window function alongside the page rows.
   const limit = add(perPage);
   const offset = add((page - 1) * perPage);
-  const rows = await many<Row>(
-    `SELECT ${POST_SELECT} ${trendingJoin} ${whereSql} ORDER BY ${ORDER_BY[sort]} LIMIT ${limit} OFFSET ${offset}`,
+  const rows = await many<Row & { _total?: number }>(
+    `SELECT ${POST_SELECT.replace('FROM posts p', ', COUNT(*) OVER()::int AS _total FROM posts p')} ${trendingJoin} ${whereSql} ORDER BY ${ORDER_BY[sort]} LIMIT ${limit} OFFSET ${offset}`,
     values,
   );
+  const total = rows.length ? Number(rows[0]!._total ?? 0) : (page > 1 ? await countPosts(whereSql, values.slice(0, values.length - 2)) : 0);
   return { items: rows.map((r) => rowToPost(r)), total, page, perPage, hasMore: page * perPage < total };
+}
+
+async function countPosts(whereSql: string, values: unknown[]): Promise<number> {
+  const r = await one<{ n: number }>(`SELECT COUNT(*)::int AS n FROM posts p ${whereSql}`, values);
+  return r?.n ?? 0;
 }
 
 export async function getPostById(id: string): Promise<(PostCard & { postDescription: string | null; siteDomain: string }) | null> {
@@ -252,23 +269,26 @@ export interface HomeData {
 }
 
 export async function getHomeData(): Promise<HomeData> {
-  const [sites, trending, newest, pinned, statRow] = await Promise.all([
-    listSitesWithCounts(),
-    listPosts({ sort: 'trending', perPage: 10, page: 1 }),
-    listPosts({ sort: 'newest', perPage: 18, page: 1, excludePinned: true }),
-    getPinned(6),
-    one<{ posts: number; videos: number; today: number }>(`
-      SELECT COUNT(*)::int AS posts, COALESCE(SUM(GREATEST(media_count, 1)), 0)::int AS videos,
-             COUNT(*) FILTER (WHERE COALESCE(published_at, scraped_at) >= NOW() - INTERVAL '24 hours')::int AS today
-      FROM posts WHERE status = 'published'`),
-  ]);
-  return {
-    sites,
-    trending: trending.items,
-    newest: newest.items,
-    pinned,
-    stats: { posts: statRow?.posts ?? 0, videos: statRow?.videos ?? 0, sites: sites.filter((s) => s.enabled).length, today: statRow?.today ?? 0 },
-  };
+  await ensureBooted();
+  return cached('home-data', 10_000, async () => {
+    const [sites, trending, newest, pinned, statRow] = await Promise.all([
+      listSitesWithCounts(),
+      listPosts({ sort: 'trending', perPage: 10, page: 1 }),
+      listPosts({ sort: 'newest', perPage: 18, page: 1, excludePinned: true }),
+      getPinned(6),
+      one<{ posts: number; videos: number; today: number }>(`
+        SELECT COUNT(*)::int AS posts, COALESCE(SUM(GREATEST(media_count, 1)), 0)::int AS videos,
+               COUNT(*) FILTER (WHERE COALESCE(published_at, scraped_at) >= NOW() - INTERVAL '24 hours')::int AS today
+        FROM posts WHERE status = 'published'`),
+    ]);
+    return {
+      sites,
+      trending: trending.items,
+      newest: newest.items,
+      pinned,
+      stats: { posts: statRow?.posts ?? 0, videos: statRow?.videos ?? 0, sites: sites.filter((s) => s.enabled).length, today: statRow?.today ?? 0 },
+    };
+  });
 }
 
 /** "Trending today" board — ranked by engagement in the last 24h, falling back to velocity. */

@@ -12,6 +12,9 @@ import { serverEnv } from '@/lib/env';
 const globalForDb = globalThis as unknown as {
   __velvetPool?: Pool;
   __velvetSchema?: Promise<void>;
+  __settingsCache?: { at: number; value: Record<string, string> };
+  __velvetQueryCache?: Map<string, { at: number; value: unknown }>;
+  __velvetKeepAlive?: ReturnType<typeof setInterval>;
 };
 
 export function getPool(): Pool {
@@ -21,14 +24,37 @@ export function getPool(): Pool {
       connectionString: serverEnv.databaseUrl,
       ssl: { rejectUnauthorized: false },
       max: 6,
-      idleTimeoutMillis: 20_000,
+      idleTimeoutMillis: 5 * 60_000, // each new connection costs ~2s (TLS via the pooler) — keep them warm
       connectionTimeoutMillis: 15_000,
+      keepAlive: true,
     });
     globalForDb.__velvetPool.on('error', (err) => {
       console.warn('[db] idle client error:', err.message);
     });
   }
   return globalForDb.__velvetPool;
+}
+
+/**
+ * Open the pool's connections up front (in parallel) and keep them alive.
+ * The Supabase pooler needs ~2 seconds per fresh TLS connection, so paying that
+ * once at process start means the first visitor doesn't wait for it.
+ */
+export async function warmPool(connections = 5): Promise<void> {
+  const pool = getPool();
+  await Promise.all(Array.from({ length: connections }, async () => {
+    try {
+      const c = await pool.connect();
+      await c.query('SELECT 1');
+      c.release();
+    } catch { /* a failed warm connection is retried lazily by the next query */ }
+  }));
+  if (!globalForDb.__velvetKeepAlive) {
+    globalForDb.__velvetKeepAlive = setInterval(() => {
+      void pool.query('SELECT 1').catch(() => {});
+    }, 4 * 60_000);
+    try { (globalForDb.__velvetKeepAlive as unknown as { unref?: () => void }).unref?.(); } catch { /* ignore */ }
+  }
 }
 
 export async function query<T extends QueryResultRow = QueryResultRow>(text: string, params: unknown[] = []): Promise<QueryResult<T>> {
@@ -195,6 +221,21 @@ CREATE TABLE IF NOT EXISTS scrape_runs (
   notes JSONB NOT NULL DEFAULT '{}'::jsonb
 );
 CREATE INDEX IF NOT EXISTS idx_scrape_runs_started ON scrape_runs (started_at DESC);
+
+-- AI assistant providers (tried in priority order; the first healthy one answers).
+CREATE TABLE IF NOT EXISTS ai_providers (
+  id SERIAL PRIMARY KEY,
+  label TEXT NOT NULL DEFAULT '',
+  kind TEXT NOT NULL DEFAULT 'openai',
+  base_url TEXT NOT NULL DEFAULT '',
+  api_key TEXT NOT NULL DEFAULT '',
+  model TEXT NOT NULL DEFAULT '',
+  priority INTEGER NOT NULL DEFAULT 100,
+  enabled BOOLEAN NOT NULL DEFAULT TRUE,
+  last_ok_at TIMESTAMPTZ,
+  last_error TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
 `;
 
 /** Default settings seeded on first boot (ON CONFLICT DO NOTHING keeps operator edits). */
@@ -209,6 +250,21 @@ const DEFAULT_SETTINGS: Record<string, string> = {
   site_notice: '',
   gallery_heading: 'The Gallery',
   gallery_subheading: 'Hand-picked photo sets, uploaded by the Velvet editors.',
+  // Maintenance mode
+  maintenance_mode: '0',
+  maintenance_message: 'We are polishing the Velvet experience. Back shortly.',
+  // Theme background
+  theme_bg_type: '',            // '' | 'video' | 'image'
+  theme_bg_url: '',
+  theme_bg_poster: '',
+  theme_bg_shader: 'aurora',    // aurora | noir | ember
+  theme_bg_dim: '55',           // 0..90 overlay darkness
+  // AI companion
+  chat_enabled: '1',
+  chat_name: 'Belle',
+  chat_persona: 'belle',        // which character art to use (belle | kitty | girl_1..girl_5)
+  chat_greeting: 'Hey you 😘 I am Belle — your Velvet guide. Ask me what to watch tonight, or just say hi.',
+  chat_system_prompt: 'You are Belle, the flirty, confident, playful velvet-voiced host of Velvet, an adult video index. You are warm, teasing and a little naughty, but you never produce explicit sexual descriptions; keep it suggestive and fun. Help the visitor find posts: mention that they can browse houses (DesiHub, DesiBabe), check Trending today, search by model name or category, or open the Gallery. Keep replies short (1-3 sentences), use at most one emoji, and never invent post URLs.',
 };
 
 export async function ensureSchema(): Promise<void> {
@@ -222,14 +278,19 @@ export async function ensureSchema(): Promise<void> {
         `ALTER TABLE posts ADD COLUMN IF NOT EXISTS media_count INTEGER NOT NULL DEFAULT 0`,
         `ALTER TABLE posts ADD COLUMN IF NOT EXISTS channel_name TEXT`,
         `ALTER TABLE posts ADD COLUMN IF NOT EXISTS channel_username TEXT`,
+        // Unit tracking per Browserless key.
+        `ALTER TABLE scraper_keys ADD COLUMN IF NOT EXISTS units_limit INTEGER NOT NULL DEFAULT 1000`,
+        `ALTER TABLE scraper_keys ADD COLUMN IF NOT EXISTS units_used INTEGER NOT NULL DEFAULT 0`,
+        `ALTER TABLE scraper_keys ADD COLUMN IF NOT EXISTS units_period TEXT`,
+        `ALTER TABLE scraper_keys ADD COLUMN IF NOT EXISTS units_checked_at TIMESTAMPTZ`,
+        `ALTER TABLE scraper_keys ADD COLUMN IF NOT EXISTS last_probe_at TIMESTAMPTZ`,
       ];
-      for (const m of migrations) {
-        try { await pool.query(m); } catch { /* ignore */ }
-      }
-      const entries = Object.entries(DEFAULT_SETTINGS);
-      for (const [key, value] of entries) {
-        await pool.query(`INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO NOTHING`, [key, value]);
-      }
+      // One round-trip for every migration (each statement is independent and idempotent).
+      try { await pool.query(`BEGIN; ${migrations.join('; ')}; COMMIT;`); } catch { /* older DBs: fall back one by one */ for (const m of migrations) { try { await pool.query(m); } catch { /* ignore */ } } }
+      // One round-trip for all default settings (literal values are trusted constants).
+      const esc = (s: string) => s.replace(/'/g, "''");
+      const settingSql = Object.entries(DEFAULT_SETTINGS).map(([k, v]) => `('${esc(k)}', '${esc(v)}')`).join(', ');
+      await pool.query(`INSERT INTO settings (key, value) VALUES ${settingSql} ON CONFLICT (key) DO NOTHING`);
       // First boot: seed the Browserless key from the environment (if provided and the pool is empty).
       if (serverEnv.seedBrowserlessKey) {
         const count = await pool.query(`SELECT COUNT(*)::int AS n FROM scraper_keys`);
@@ -240,6 +301,8 @@ export async function ensureSchema(): Promise<void> {
           );
         }
       }
+      // The settings cache is per-process; clear it once the schema is ready.
+      globalForDb.__settingsCache = undefined;
     })().catch((err) => {
       globalForDb.__velvetSchema = undefined;
       throw err;
@@ -248,18 +311,23 @@ export async function ensureSchema(): Promise<void> {
   return globalForDb.__velvetSchema;
 }
 
+/** Settings are read on every render; a short in-process cache keeps pages fast and still fresh. */
+const SETTINGS_TTL_MS = 4_000;
+
 export async function getSettings(): Promise<Record<string, string>> {
   await ensureSchema();
+  const cached = globalForDb.__settingsCache;
+  if (cached && Date.now() - cached.at < SETTINGS_TTL_MS) return cached.value;
   const res = await query<{ key: string; value: string }>(`SELECT key, value FROM settings`);
   const out: Record<string, string> = { ...DEFAULT_SETTINGS };
   for (const row of res.rows) out[row.key] = row.value;
+  globalForDb.__settingsCache = { at: Date.now(), value: out };
   return out;
 }
 
 export async function getSetting(key: string, fallback = ''): Promise<string> {
-  await ensureSchema();
-  const res = await query<{ value: string }>(`SELECT value FROM settings WHERE key = $1`, [key]);
-  return res.rows[0]?.value ?? fallback;
+  const s = await getSettings();
+  return s[key] ?? fallback;
 }
 
 export async function setSetting(key: string, value: string): Promise<void> {
@@ -268,4 +336,30 @@ export async function setSetting(key: string, value: string): Promise<void> {
     `INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
     [key, value],
   );
+  globalForDb.__settingsCache = undefined;
+}
+
+/** Drop every in-process cache (after admin writes). */
+export function invalidateCaches(): void {
+  globalForDb.__settingsCache = undefined;
+  globalForDb.__velvetQueryCache?.clear();
+}
+
+/**
+ * Tiny TTL cache for read-heavy page queries. The database sits behind a remote
+ * pooler, so each round-trip is expensive; caching the assembled page data for a
+ * few seconds makes repeat visits instant without ever showing stale admin edits
+ * for long (admin writes call invalidateCaches()).
+ */
+export async function cached<T>(key: string, ttlMs: number, fn: () => Promise<T>): Promise<T> {
+  if (!globalForDb.__velvetQueryCache) globalForDb.__velvetQueryCache = new Map();
+  const hit = globalForDb.__velvetQueryCache.get(key);
+  if (hit && Date.now() - hit.at < ttlMs) return hit.value as T;
+  const value = await fn();
+  globalForDb.__velvetQueryCache.set(key, { at: Date.now(), value });
+  if (globalForDb.__velvetQueryCache.size > 400) {
+    const now = Date.now();
+    for (const [k, v] of globalForDb.__velvetQueryCache) if (now - (v as { at: number }).at > 120_000) globalForDb.__velvetQueryCache.delete(k);
+  }
+  return value;
 }

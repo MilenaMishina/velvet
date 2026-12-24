@@ -3,9 +3,10 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { Flame, Heart, LayoutGrid, LogIn, LogOut, Radio, Search, Shuffle, Sparkles, TrendingUp, User } from 'lucide-react';
+import { Heart, LayoutGrid, LogIn, LogOut, Radio, Search, Shuffle, Sparkles, TrendingUp, User } from 'lucide-react';
 
 import { ThemeSwitcher } from '@/components/layout/ThemeSwitcher';
+import { BrandLogo } from '@/components/layout/BrandLogo';
 import { cn } from '@/lib/utils';
 
 interface Me { id: string; email: string; displayName: string; role: string }
@@ -51,14 +52,7 @@ export function Navbar() {
     <header className="nav-surface fixed inset-x-0 top-0 z-50 h-16 border-b border-line">
       <div className="signal-gradient absolute inset-x-0 bottom-[-1px] h-px opacity-70" aria-hidden />
       <div className="mx-auto flex h-full max-w-[1720px] items-center gap-3 px-4 sm:px-6 lg:px-8">
-        <Link href="/" className="group flex shrink-0 items-center gap-2.5" aria-label="Velvet home">
-          <span className="signal-gradient grid size-9 place-items-center rounded-control shadow-glow transition-transform duration-300 group-hover:-rotate-6">
-            <Flame className="size-[1.1rem] text-primary-foreground" aria-hidden />
-          </span>
-          <span className="hidden font-display text-[1.35rem] font-extrabold leading-none tracking-[-0.04em] sm:block">
-            Velvet
-          </span>
-        </Link>
+        <BrandLogo />
 
         <nav aria-label="Primary" className="hidden items-center gap-1 md:flex">
           {NAV.map((item) => {

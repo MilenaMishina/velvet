@@ -67,12 +67,11 @@ export const SITE_SEEDS: SiteSeed[] = [
  */
 export async function ensureSites(): Promise<void> {
   await ensureSchema();
-  for (const s of SITE_SEEDS) {
-    await query(
-      `INSERT INTO sites (id, name, domain, base_url, tagline, description, accent, accent_2, position, aspect_ratio, scrape_config)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb)
-       ON CONFLICT (id) DO NOTHING`,
-      [s.id, s.name, s.domain, s.baseUrl, s.tagline, s.description, s.accent, s.accent2, s.position, s.aspectRatio, JSON.stringify(s.scrapeConfig)],
-    );
-  }
+  // One round-trip for every seed house (the DB is remote; each query costs a round-trip).
+  const esc = (s: string) => s.replace(/'/g, "''");
+  const rows = SITE_SEEDS.map((s) => `('${esc(s.id)}','${esc(s.name)}','${esc(s.domain)}','${esc(s.baseUrl)}','${esc(s.tagline)}','${esc(s.description)}','${esc(s.accent)}','${esc(s.accent2)}',${s.position},${s.aspectRatio},'${esc(JSON.stringify(s.scrapeConfig))}'::jsonb)`).join(',');
+  await query(
+    `INSERT INTO sites (id, name, domain, base_url, tagline, description, accent, accent_2, position, aspect_ratio, scrape_config)
+     VALUES ${rows} ON CONFLICT (id) DO NOTHING`,
+  );
 }

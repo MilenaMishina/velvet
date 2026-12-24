@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import { AdminDashboard } from '@/components/admin/AdminDashboard';
 import { AdminLogin } from '@/components/admin/AdminLogin';
 import { isAdminRequest } from '@/lib/admin';
+import { listProviders, PROVIDER_KINDS } from '@/lib/ai';
 import { adminUserRows } from '@/lib/auth';
 import { getSettings, many, one } from '@/lib/db';
 import { adminStats, listGallery, listSitesWithCounts } from '@/lib/queries';
@@ -14,7 +15,7 @@ export const dynamic = 'force-dynamic';
 export default async function AdminPage() {
   if (!(await isAdminRequest())) return <AdminLogin />;
 
-  const [stats, sites, usersRes, runs, keys, pool, settings, gallery, posts, recentEngagement] = await Promise.all([
+  const [stats, sites, usersRes, runs, keys, pool, settings, gallery, posts, recentEngagement, providers] = await Promise.all([
     adminStats(),
     listSitesWithCounts(),
     adminUserRows(200),
@@ -28,6 +29,7 @@ export default async function AdminPage() {
       SELECT (SELECT COUNT(*) FROM post_views WHERE created_at >= NOW() - INTERVAL '24 hours')::int AS views24,
              (SELECT COUNT(*) FROM likes WHERE created_at >= NOW() - INTERVAL '24 hours')::int AS likes24,
              (SELECT p.title FROM posts p ORDER BY p.views DESC NULLS LAST LIMIT 1) AS top_today`),
+    listProviders(),
   ]);
 
   const users = usersRes.ok ? usersRes.data : [];
@@ -47,6 +49,8 @@ export default async function AdminPage() {
         keys,
         pool,
         settings,
+        providers: providers.map((p) => ({ ...p, api_key: p.api_key ? `${p.api_key.slice(0, 5)}…${p.api_key.slice(-4)}` : '' })),
+        providerKinds: PROVIDER_KINDS,
         gallery,
         posts: posts.map((p) => ({
           id: String(p.id), siteId: String(p.site_id), siteName: String(p.site_name), title: String(p.title), slug: String(p.slug), kind: String(p.kind),

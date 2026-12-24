@@ -1,5 +1,5 @@
 import { serverEnv } from '@/lib/env';
-import { acquireKey, markKey, touchKey, type ScraperKey } from '@/lib/scraper/keys';
+import { acquireKey, markKey, recordUnits, touchKey, type ScraperKey } from '@/lib/scraper/keys';
 import { BROWSER_JOB_CODE } from '@/lib/scraper/job-code';
 import { BROWSER_CAPTURE_CODE } from '@/lib/scraper/capture-code';
 
@@ -112,6 +112,7 @@ export async function runBrowserJob(ctx: JobContext, options: { maxKeyAttempts?:
           data._clientMs = outcome.ms;
           data._keyId = key.id;
           data._keyLabel = key.label;
+          await recordUnits(key.id, outcome.ms).catch(() => {});
           return data;
         } catch {
           lastError = new ScraperError('Browserless returned invalid JSON.', 200, 'transient');
@@ -194,6 +195,7 @@ export async function runBrowserCode<T = Record<string, unknown>>(code: string, 
           data._clientMs = outcome.ms;
           data._keyId = key.id;
           data._keyLabel = key.label;
+          await recordUnits(key.id, outcome.ms).catch(() => {});
           return data;
         } catch {
           lastError = new ScraperError('Browserless returned invalid JSON.', 200, 'transient');

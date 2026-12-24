@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 
 import { isAdminRequest } from '@/lib/admin';
-import { many } from '@/lib/db';
+import { invalidateCaches, many } from '@/lib/db';
 import { ensureSites } from '@/lib/scraper/sites';
 
 export const dynamic = 'force-dynamic';
@@ -36,6 +36,7 @@ export async function POST(request: NextRequest) {
       typeof body.accent_2 === 'string' ? body.accent_2 : '#FFA94D', body.enabled !== false, typeof body.position === 'number' ? body.position : 50,
       typeof body.aspect_ratio === 'number' ? body.aspect_ratio : 0.75, JSON.stringify(cfg)],
   );
+  invalidateCaches();
   return NextResponse.json({ ok: true, data: { id } });
 }
 
@@ -60,6 +61,7 @@ export async function PATCH(request: NextRequest) {
     sets.push(`scrape_config = COALESCE(scrape_config, '{}'::jsonb) || $${params.length}::jsonb`);
   }
   if (!sets.length) return NextResponse.json({ ok: true });
+  invalidateCaches();
   params.push(id);
   await many(`UPDATE sites SET ${sets.join(', ')}, updated_at = NOW() WHERE id = $${params.length} RETURNING id`, params);
   return NextResponse.json({ ok: true });

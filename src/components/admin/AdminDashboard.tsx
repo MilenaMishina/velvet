@@ -4,9 +4,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
-  Activity, Check, Clock, Database, Eye, ExternalLink, Film, Heart, Image as ImageIcon, KeyRound,
-  LayoutDashboard, Loader2, LogOut, Pin, PinOff, Play, Plus, RefreshCw, Search, Settings as SettingsIcon,
-  ShieldCheck, Sparkles, Trash2, TriangleAlert, UserCog, X, Zap,
+  Activity, Bot, Check, Clock, Database, Eye, ExternalLink, Film, Heart, Image as ImageIcon, KeyRound,
+  LayoutDashboard, Loader2, LogOut, Palette, Pin, PinOff, Play, Plus, RefreshCw, Search, Settings as SettingsIcon,
+  ShieldCheck, Sparkles, Trash2, TriangleAlert, Upload, UserCog, Wrench, X, Zap,
 } from 'lucide-react';
 
 import { formatCompactNumber, formatDateTime, formatRelativeTime } from '@/lib/format';
@@ -18,8 +18,10 @@ interface SiteRow {
   id: string; name: string; domain: string; baseUrl: string; tagline: string | null; description: string | null; logoUrl: string | null;
   accent: string; accent2: string; enabled: boolean; position: number; aspectRatio: number; postCount: number; videoCount: number; todayCount: number; lastScrapedAt: string | null;
 }
-interface KeyRow { id: number; label: string; maskedKey: string; provider: string; enabled: boolean; status: string; priority: number; lastUsedAt: string | null; lastError: string | null; createdAt: string }
-interface Pool { total: number; ok: number; exhausted: number; invalid: number; disabled: number }
+interface KeyRow { id: number; label: string; maskedKey: string; provider: string; enabled: boolean; status: string; priority: number; lastUsedAt: string | null; lastError: string | null; createdAt: string; unitsLimit: number; unitsUsed: number; unitsRemaining: number; unitsPeriod: string; unitsCheckedAt: string | null }
+interface Pool { total: number; ok: number; exhausted: number; invalid: number; disabled: number; unitsRemaining?: number }
+interface ProviderRow { id: number; label: string; kind: string; base_url: string; api_key: string; model: string; priority: number; enabled: boolean; last_ok_at: string | null; last_error: string | null; hasKey?: boolean }
+interface ProviderKind { kind: string; label: string; defaultBase: string; models: string[] }
 interface RunRow { id: number; siteId: string | null; trigger: string; startedAt: string; finishedAt: string | null; status: string; pages: number; added: number; updated: number; errors: number; notes: unknown }
 interface UserRow { id: string; email: string; displayName: string; role: 'member' | 'admin'; createdAt: string; sessions: number; lastLoginAt: string | null }
 interface GalleryRow { id: string; title: string | null; caption: string | null; imageUrl: string; position: number; status: string; createdAt: string }
@@ -28,14 +30,16 @@ interface AdminData {
   stats: { posts: number; videos: number; sites: number; users: number; views: number; likes: number; gallery: number; today: number; scraped24h: number };
   sites: SiteRow[]; users: UserRow[]; userError: string | null; runs: RunRow[]; keys: KeyRow[]; pool: Pool;
   settings: Record<string, string>; gallery: GalleryRow[]; posts: PostRow[]; engagement: { views24: number; likes24: number };
+  providers: ProviderRow[]; providerKinds: ProviderKind[];
 }
 
-type Tab = 'overview' | 'scraper' | 'keys' | 'sites' | 'gallery' | 'posts' | 'users' | 'settings';
+type Tab = 'overview' | 'scraper' | 'keys' | 'ai' | 'sites' | 'gallery' | 'posts' | 'users' | 'settings';
 
 const TABS: Array<{ id: Tab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
   { id: 'scraper', label: 'Scraper', icon: Zap },
   { id: 'keys', label: 'API keys', icon: KeyRound },
+  { id: 'ai', label: 'AI companion', icon: Bot },
   { id: 'sites', label: 'Sites', icon: Database },
   { id: 'gallery', label: 'Gallery', icon: ImageIcon },
   { id: 'posts', label: 'Posts', icon: Film },
@@ -61,31 +65,42 @@ export function AdminDashboard({ initial }: { initial: AdminData }) {
   const [tab, setTab] = useState<Tab>('overview');
   const [data, setData] = useState<AdminData>(initial);
   const [toast, setToast] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
   const showToast = useCallback((kind: 'ok' | 'err', text: string) => { setToast({ kind, text }); setTimeout(() => setToast(null), 4200); }, []);
 
   const refreshAll = useCallback(async () => {
-    const [keys, runs, sites, gallery, posts, users, settings] = await Promise.all([
-      api<{ keys: KeyRow[]; summary: Pool }>('/api/admin/scraper/keys'),
-      api<{ runs: Array<Record<string, unknown>>; running: boolean }>('/api/admin/scraper/run'),
-      api<{ sites: Array<Record<string, unknown>> }>('/api/admin/sites'),
-      api<{ items: GalleryRow[] }>('/api/admin/gallery'),
-      api<{ posts: Array<Record<string, unknown>> }>('/api/admin/posts?limit=80'),
-      api<{ users: UserRow[] }>('/api/admin/users'),
-      api<{ settings: Record<string, string> }>('/api/admin/settings'),
-    ]);
-    setData((d) => ({
-      ...d,
-      keys: keys.ok && keys.data ? keys.data.keys : d.keys,
-      pool: keys.ok && keys.data ? keys.data.summary : d.pool,
-      runs: runs.ok && runs.data ? runs.data.runs.map((r) => ({
-        id: Number(r.id), siteId: r.site_id ? String(r.site_id) : null, trigger: String(r.trigger), startedAt: String(r.started_at), finishedAt: r.finished_at ? String(r.finished_at) : null,
-        status: String(r.status), pages: Number(r.pages ?? 0), added: Number(r.added ?? 0), updated: Number(r.updated ?? 0), errors: Number(r.errors ?? 0), notes: r.notes ?? null,
-      })) : d.runs,
-      users: users.ok && users.data ? users.data.users : d.users,
-      settings: settings.ok && settings.data ? settings.data.settings : d.settings,
-    }));
-    router.refresh();
-  }, [router]);
+    setRefreshing(true);
+    try {
+      const [keys, runs, sites, gallery, posts, users, settings, ai] = await Promise.all([
+        api<{ keys: KeyRow[]; summary: Pool }>('/api/admin/scraper/keys'),
+        api<{ runs: Array<Record<string, unknown>>; running: boolean }>('/api/admin/scraper/run'),
+        api<{ sites: Array<Record<string, unknown>> }>('/api/admin/sites'),
+        api<{ items: GalleryRow[] }>('/api/admin/gallery'),
+        api<{ posts: Array<Record<string, unknown>> }>('/api/admin/posts?limit=80'),
+        api<{ users: UserRow[] }>('/api/admin/users'),
+        api<{ settings: Record<string, string> }>('/api/admin/settings'),
+        api<{ providers: ProviderRow[]; kinds: ProviderKind[] }>('/api/admin/ai'),
+      ]);
+      setData((d) => ({
+        ...d,
+        keys: keys.ok && keys.data ? keys.data.keys : d.keys,
+        pool: keys.ok && keys.data ? keys.data.summary : d.pool,
+        runs: runs.ok && runs.data ? runs.data.runs.map((r) => ({
+          id: Number(r.id), siteId: r.site_id ? String(r.site_id) : null, trigger: String(r.trigger), startedAt: String(r.started_at), finishedAt: r.finished_at ? String(r.finished_at) : null,
+          status: String(r.status), pages: Number(r.pages ?? 0), added: Number(r.added ?? 0), updated: Number(r.updated ?? 0), errors: Number(r.errors ?? 0), notes: r.notes ?? null,
+        })) : d.runs,
+        users: users.ok && users.data ? users.data.users : d.users,
+        settings: settings.ok && settings.data ? settings.data.settings : d.settings,
+        providers: ai.ok && ai.data ? ai.data.providers : d.providers,
+        providerKinds: ai.ok && ai.data ? ai.data.kinds : d.providerKinds,
+        sites: sites.ok && sites.data ? d.sites : d.sites,
+      }));
+      router.refresh();
+      showToast('ok', 'Refreshed');
+    } finally {
+      setRefreshing(false);
+    }
+  }, [router, showToast]);
 
   const logout = async () => { await fetch('/api/admin/logout', { method: 'POST' }).catch(() => {}); router.refresh(); };
 
@@ -97,7 +112,10 @@ export function AdminDashboard({ initial }: { initial: AdminData }) {
           <div className="panel rounded-card p-4 lg:sticky lg:top-24">
             <div className="flex items-center gap-2.5 px-1 pb-3">
               <span className="signal-gradient grid size-9 place-items-center rounded-control shadow-glow"><ShieldCheck className="size-[1.05rem] text-primary-foreground" aria-hidden /></span>
-              <div><p className="font-display text-base font-extrabold leading-none">Velvet Admin</p><p className="mt-1 text-[0.65rem] font-semibold text-foreground-subtle">Operator console</p></div>
+              <div className="min-w-0 flex-1"><p className="font-display text-base font-extrabold leading-none">Velvet Admin</p><p className="mt-1 text-[0.65rem] font-semibold text-foreground-subtle">Operator console</p></div>
+              <button type="button" onClick={() => void refreshAll()} disabled={refreshing} aria-label="Refresh admin data" title="Refresh" className="grid size-8 shrink-0 place-items-center rounded-full border border-line text-foreground-muted transition-colors hover:border-primary/60 hover:text-foreground disabled:opacity-60">
+                <RefreshCw className={cn('size-3.5', refreshing && 'animate-spin')} aria-hidden />
+              </button>
             </div>
             <nav className="no-scrollbar -mx-1 flex gap-1 overflow-x-auto lg:mx-0 lg:flex-col" aria-label="Admin sections">
               {TABS.map((t) => {
@@ -119,9 +137,10 @@ export function AdminDashboard({ initial }: { initial: AdminData }) {
 
         {/* Content */}
         <div className="min-w-0 flex-1">
-          {tab === 'overview' ? <OverviewTab data={data} onRefresh={refreshAll} /> : null}
+          {tab === 'overview' ? <OverviewTab data={data} onRefresh={refreshAll} refreshing={refreshing} /> : null}
           {tab === 'scraper' ? <ScraperTab data={data} onRefresh={refreshAll} toast={showToast} /> : null}
           {tab === 'keys' ? <KeysTab data={data} onRefresh={refreshAll} toast={showToast} /> : null}
+          {tab === 'ai' ? <AiTab data={data} onRefresh={refreshAll} toast={showToast} /> : null}
           {tab === 'sites' ? <SitesTab data={data} onRefresh={refreshAll} toast={showToast} /> : null}
           {tab === 'gallery' ? <GalleryTab data={data} onRefresh={refreshAll} toast={showToast} /> : null}
           {tab === 'posts' ? <PostsTab data={data} onRefresh={refreshAll} toast={showToast} /> : null}
@@ -162,12 +181,14 @@ function Stat({ label, value, hint, icon: Icon }: { label: string; value: string
 
 /* --------------------------------- overview -------------------------------- */
 
-function OverviewTab({ data, onRefresh }: { data: AdminData; onRefresh: () => Promise<void> }) {
+function OverviewTab({ data, onRefresh, refreshing }: { data: AdminData; onRefresh: () => Promise<void>; refreshing?: boolean }) {
   const lastRun = data.runs[0];
   return (
     <div className="space-y-6">
       <SectionHead title="Overview" sub="Live health of the catalogue and the scraper.">
-        <button type="button" onClick={() => void onRefresh()} className="inline-flex items-center gap-1.5 rounded-pill border border-line px-4 py-2 text-xs font-bold text-foreground-muted hover:text-foreground"><RefreshCw className="size-3.5" aria-hidden /> Refresh</button>
+        <button type="button" onClick={() => void onRefresh()} disabled={refreshing} className="inline-flex items-center gap-1.5 rounded-pill border border-line px-4 py-2 text-xs font-bold text-foreground-muted transition-colors hover:border-primary/60 hover:text-foreground disabled:opacity-60">
+          <RefreshCw className={cn('size-3.5', refreshing && 'animate-spin')} aria-hidden /> {refreshing ? 'Refreshing…' : 'Refresh'}
+        </button>
       </SectionHead>
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -300,17 +321,31 @@ function ScraperTab({ data, onRefresh, toast }: { data: AdminData; onRefresh: ()
 
 /* ---------------------------------- keys ----------------------------------- */
 
+function UnitsBar({ used, limit }: { used: number; limit: number }) {
+  const pct = limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 0;
+  const tone = pct >= 90 ? 'bg-danger' : pct >= 70 ? 'bg-warning' : 'bg-success';
+  return (
+    <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-pill bg-surface-sunken" title={`${used} of ${limit} units used this month`}>
+      <div className={cn('h-full rounded-pill transition-all duration-500', tone)} style={{ width: `${pct}%` }} />
+    </div>
+  );
+}
+
 function KeysTab({ data, onRefresh, toast }: { data: AdminData; onRefresh: () => Promise<void>; toast: (k: 'ok' | 'err', t: string) => void }) {
   const [label, setLabel] = useState('');
   const [apiKey, setApiKey] = useState('');
   const [priority, setPriority] = useState('100');
+  const [unitsLimit, setUnitsLimit] = useState('1000');
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState<number | null>(null);
+  const [editLimit, setEditLimit] = useState('');
+  const [rowBusy, setRowBusy] = useState<number | null>(null);
 
   const add = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!apiKey.trim()) return;
     setBusy(true);
-    const r = await api('/api/admin/scraper/keys', { method: 'POST', body: JSON.stringify({ label, apiKey, priority: Number(priority) || 100 }) });
+    const r = await api('/api/admin/scraper/keys', { method: 'POST', body: JSON.stringify({ label, apiKey, priority: Number(priority) || 100, unitsLimit: Number(unitsLimit) || 1000 }) });
     setBusy(false);
     if (!r.ok) { toast('err', r.error || 'Could not add key'); return; }
     toast('ok', 'Key added to the pool');
@@ -318,66 +353,107 @@ function KeysTab({ data, onRefresh, toast }: { data: AdminData; onRefresh: () =>
     await onRefresh();
   };
   const patch = async (id: number, body: Record<string, unknown>, msg: string) => {
+    setRowBusy(id);
     const r = await api(`/api/admin/scraper/keys/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
+    setRowBusy(null);
     toast(r.ok ? 'ok' : 'err', r.ok ? msg : r.error || 'Failed');
     await onRefresh();
   };
   const remove = async (id: number) => {
+    setRowBusy(id);
     const r = await api(`/api/admin/scraper/keys/${id}`, { method: 'DELETE' });
+    setRowBusy(null);
     toast(r.ok ? 'ok' : 'err', r.ok ? 'Key removed' : r.error || 'Failed');
     await onRefresh();
   };
+  const saveLimit = async (id: number) => {
+    const n = Number(editLimit);
+    if (!Number.isFinite(n) || n < 0) { toast('err', 'Enter a valid unit limit'); return; }
+    await patch(id, { unitsLimit: Math.round(n) }, `Monthly unit limit set to ${Math.round(n)}`);
+    setEditing(null);
+  };
 
   const statusStyle = (s: string, enabled: boolean) => !enabled ? 'bg-surface-raised text-foreground-subtle' : s === 'ok' ? 'bg-success/15 text-success' : s === 'exhausted' ? 'bg-warning/15 text-warning' : 'bg-danger/15 text-danger';
+  const totalRemaining = data.keys.reduce((a, k) => a + (k.status === 'invalid' || !k.enabled ? 0 : Math.max(0, k.unitsRemaining)), 0);
+  const totalLimit = data.keys.reduce((a, k) => a + (Number(k.unitsLimit) || 0), 0);
+  const totalUsed = data.keys.reduce((a, k) => a + (Number(k.unitsUsed) || 0), 0);
 
   return (
     <div className="space-y-6">
-      <SectionHead title="API keys" sub="Browserless keys are used in priority order. When one runs out of units the scraper automatically moves to the next healthy key." />
+      <SectionHead title="API keys" sub="Browserless keys are used in priority order. Units are tracked per key per month — when a key reaches its limit or runs out, the scraper automatically moves to the next healthy key." />
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Stat label="Healthy" value={String(data.pool.ok)} icon={Check} />
+        <Stat label="Units left (all keys)" value={formatCompactNumber(totalRemaining)} hint={`of ${formatCompactNumber(totalLimit)} · ${formatCompactNumber(totalUsed)} used`} icon={Zap} />
+        <Stat label="Healthy keys" value={String(data.pool.ok)} icon={Check} />
         <Stat label="Out of units" value={String(data.pool.exhausted)} icon={TriangleAlert} />
-        <Stat label="Invalid" value={String(data.pool.invalid)} icon={X} />
-        <Stat label="Total" value={String(data.pool.total)} icon={KeyRound} />
+        <Stat label="Total keys" value={String(data.pool.total)} hint={`${data.pool.invalid} invalid · ${data.pool.disabled} disabled`} icon={KeyRound} />
       </div>
 
       <form onSubmit={add} className="panel rounded-card p-5">
         <h3 className="font-display text-lg font-extrabold">Add a key</h3>
-        <p className="mt-1 text-sm text-foreground-muted">Paste another Browserless account key — it joins the pool and takes over automatically when earlier keys are exhausted.</p>
-        <div className="mt-4 grid gap-3 sm:grid-cols-[1.2fr_1.6fr_0.5fr_auto]">
+        <p className="mt-1 text-sm text-foreground-muted">Paste another Browserless account key — it joins the pool and takes over automatically when earlier keys are exhausted. Free-plan keys get 1,000 units a month; raise the limit if the account is on a paid plan.</p>
+        <div className="mt-4 grid gap-3 sm:grid-cols-[1.1fr_1.5fr_0.4fr_0.5fr_auto]">
           <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Label (e.g. account 2)" className="rounded-control border border-line bg-surface-sunken px-3 py-2.5 text-sm outline-none focus:border-primary/70" />
           <input value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder="Browserless API key" className="rounded-control border border-line bg-surface-sunken px-3 py-2.5 font-mono text-sm outline-none focus:border-primary/70" autoComplete="off" spellCheck={false} />
-          <input value={priority} onChange={(e) => setPriority(e.target.value)} type="number" title="Priority (lower = used first)" className="rounded-control border border-line bg-surface-sunken px-3 py-2.5 text-sm outline-none focus:border-primary/70" />
-          <button disabled={busy || !apiKey.trim()} className="signal-gradient inline-flex items-center justify-center gap-1.5 rounded-control px-5 py-2.5 text-sm font-extrabold text-primary-foreground shadow-glow disabled:opacity-60">{busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Plus className="size-4" aria-hidden />} Add key</button>
+          <input value={priority} onChange={(e) => setPriority(e.target.value)} type="number" title="Priority (lower = used first)" placeholder="Priority" className="rounded-control border border-line bg-surface-sunken px-3 py-2.5 text-sm outline-none focus:border-primary/70" />
+          <input value={unitsLimit} onChange={(e) => setUnitsLimit(e.target.value)} type="number" min={0} title="Monthly unit limit" placeholder="Units/mo" className="rounded-control border border-line bg-surface-sunken px-3 py-2.5 text-sm outline-none focus:border-primary/70" />
+          <button disabled={busy || !apiKey.trim()} className="signal-gradient inline-flex items-center justify-center gap-1.5 rounded-control px-5 py-2.5 text-sm font-extrabold text-primary-foreground shadow-glow transition-transform hover:-translate-y-0.5 disabled:opacity-60">{busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Plus className="size-4" aria-hidden />} Add key</button>
         </div>
+        <p className="mt-2 text-[0.68rem] text-foreground-subtle">Priority (lower number is tried first) · Units/month — 1 unit = 30 seconds of browser time, free plan = 1,000 units.</p>
       </form>
 
-      <div className="panel overflow-hidden rounded-card">
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[760px] text-left text-sm">
-            <thead><tr className="border-b border-line text-[0.65rem] font-bold uppercase tracking-[0.08em] text-foreground-subtle"><th className="px-4 py-3">Key</th><th className="px-4 py-3">Status</th><th className="px-4 py-3 text-right">Priority</th><th className="px-4 py-3">Last used</th><th className="px-4 py-3">Note</th><th className="px-4 py-3 text-right">Actions</th></tr></thead>
-            <tbody>
-              {data.keys.length === 0 ? <tr><td colSpan={6} className="px-4 py-8 text-center text-sm text-foreground-subtle">No keys yet — add the first Browserless key above.</td></tr> : null}
-              {data.keys.map((k) => (
-                <tr key={k.id} className="border-b border-line/60 last:border-0">
-                  <td className="px-4 py-3"><p className="font-semibold">{k.label}</p><p className="font-mono text-xs text-foreground-subtle">{k.maskedKey}</p></td>
-                  <td className="px-4 py-3"><span className={cn('rounded-pill px-2 py-0.5 text-[0.62rem] font-bold uppercase', statusStyle(k.status, k.enabled))}>{!k.enabled ? 'disabled' : k.status}</span></td>
-                  <td className="px-4 py-3 text-right tabular-nums">{k.priority}</td>
-                  <td className="px-4 py-3 text-xs text-foreground-muted" suppressHydrationWarning>{k.lastUsedAt ? formatRelativeTime(k.lastUsedAt) : 'never'}</td>
-                  <td className="max-w-[240px] truncate px-4 py-3 text-xs text-foreground-subtle" title={k.lastError || ''}>{k.lastError || '—'}</td>
-                  <td className="px-4 py-3">
-                    <div className="flex items-center justify-end gap-1.5">
-                      {k.status !== 'ok' ? <button type="button" onClick={() => void patch(k.id, { reset: true, enabled: true }, 'Key reset to healthy')} className="rounded-pill border border-line px-2.5 py-1 text-[0.66rem] font-bold text-foreground-muted hover:text-foreground">Reset</button> : null}
-                      <button type="button" onClick={() => void patch(k.id, { enabled: !k.enabled }, k.enabled ? 'Key disabled' : 'Key enabled')} className="rounded-pill border border-line px-2.5 py-1 text-[0.66rem] font-bold text-foreground-muted hover:text-foreground">{k.enabled ? 'Disable' : 'Enable'}</button>
-                      <button type="button" onClick={() => void remove(k.id)} aria-label="Delete key" className="grid size-7 place-items-center rounded-full text-foreground-subtle hover:bg-danger/15 hover:text-danger"><Trash2 className="size-3.5" aria-hidden /></button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+      <div className="space-y-3">
+        {data.keys.length === 0 ? <p className="rounded-card border border-dashed border-line-strong p-8 text-center text-sm text-foreground-subtle">No keys yet — add the first Browserless key above.</p> : null}
+        {data.keys.map((k) => {
+          const pct = k.unitsLimit > 0 ? Math.min(100, Math.round((k.unitsUsed / k.unitsLimit) * 100)) : 100;
+          return (
+            <div key={k.id} className="panel rounded-card p-4">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="flex flex-wrap items-center gap-2 font-semibold">
+                    {k.label}
+                    <span className={cn('rounded-pill px-2 py-0.5 text-[0.62rem] font-bold uppercase', statusStyle(k.status, k.enabled))}>{!k.enabled ? 'disabled' : k.status}</span>
+                    <span className="rounded-pill border border-line px-2 py-0.5 text-[0.62rem] font-bold text-foreground-subtle">priority {k.priority}</span>
+                  </p>
+                  <p className="mt-0.5 font-mono text-xs text-foreground-subtle">{k.maskedKey} · added {formatRelativeTime(k.createdAt)} · last used {k.lastUsedAt ? formatRelativeTime(k.lastUsedAt) : 'never'}</p>
+                </div>
+                <div className="flex flex-wrap items-center justify-end gap-1.5">
+                  {k.status !== 'ok' ? <button type="button" disabled={rowBusy === k.id} onClick={() => void patch(k.id, { reset: true, enabled: true }, 'Key reset to healthy')} className="rounded-pill border border-line px-2.5 py-1 text-[0.66rem] font-bold text-foreground-muted hover:text-foreground disabled:opacity-50">Reset</button> : null}
+                  <button type="button" disabled={rowBusy === k.id} onClick={() => void patch(k.id, { enabled: !k.enabled }, k.enabled ? 'Key disabled' : 'Key enabled')} className="rounded-pill border border-line px-2.5 py-1 text-[0.66rem] font-bold text-foreground-muted hover:text-foreground disabled:opacity-50">{k.enabled ? 'Disable' : 'Enable'}</button>
+                  <button type="button" disabled={rowBusy === k.id} onClick={() => void patch(k.id, { resetUnits: true }, 'Units counter reset for this month')} className="rounded-pill border border-line px-2.5 py-1 text-[0.66rem] font-bold text-foreground-muted hover:text-foreground disabled:opacity-50">Reset units</button>
+                  <button type="button" aria-label="Delete key" disabled={rowBusy === k.id} onClick={() => void remove(k.id)} className="grid size-7 place-items-center rounded-full text-foreground-subtle hover:bg-danger/15 hover:text-danger disabled:opacity-50">{rowBusy === k.id ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <Trash2 className="size-3.5" aria-hidden />}</button>
+                </div>
+              </div>
+
+              <div className="mt-3">
+                <div className="flex flex-wrap items-end justify-between gap-2 text-xs">
+                  <p className="font-semibold text-foreground">
+                    <span className={cn(pct >= 90 ? 'text-danger' : pct >= 70 ? 'text-warning' : 'text-success')}>{formatCompactNumber(k.unitsRemaining)}</span>
+                    <span className="text-foreground-muted"> units left of {formatCompactNumber(k.unitsLimit)}</span>
+                    <span className="text-foreground-subtle"> · {formatCompactNumber(k.unitsUsed)} used · {k.unitsPeriod}</span>
+                  </p>
+                  {editing === k.id ? (
+                    <span className="flex items-center gap-1.5">
+                      <input value={editLimit} onChange={(e) => setEditLimit(e.target.value)} type="number" min={0} autoFocus className="w-24 rounded-control border border-line bg-surface-sunken px-2 py-1 text-xs outline-none focus:border-primary/70" />
+                      <button type="button" onClick={() => void saveLimit(k.id)} className="rounded-pill bg-primary px-2.5 py-1 text-[0.66rem] font-bold text-primary-foreground">Save</button>
+                      <button type="button" onClick={() => setEditing(null)} className="rounded-pill border border-line px-2.5 py-1 text-[0.66rem] font-bold text-foreground-muted">Cancel</button>
+                    </span>
+                  ) : (
+                    <button type="button" onClick={() => { setEditing(k.id); setEditLimit(String(k.unitsLimit)); }} className="rounded-pill border border-line px-2.5 py-1 text-[0.66rem] font-bold text-foreground-muted hover:text-foreground">Edit limit</button>
+                  )}
+                </div>
+                <UnitsBar used={k.unitsUsed} limit={k.unitsLimit} />
+              </div>
+
+              {k.lastError ? <p className="mt-2.5 rounded-control border border-warning/30 bg-warning/10 px-3 py-1.5 text-xs text-warning" title={k.lastError}>{k.lastError}</p> : null}
+            </div>
+          );
+        })}
       </div>
+
+      <p className="text-xs text-foreground-subtle">
+        Units are an estimate from our own session times (1 unit per started 30 seconds, minimum 1 per session) — the Browserless dashboard shows the account&apos;s authoritative balance. Counters roll over automatically at the start of each UTC month.
+      </p>
     </div>
   );
 }
@@ -626,6 +702,9 @@ function UsersTab({ data, onRefresh, toast }: { data: AdminData; onRefresh: () =
 function SettingsTab({ data, onRefresh, toast }: { data: AdminData; onRefresh: () => Promise<void>; toast: (k: 'ok' | 'err', t: string) => void }) {
   const [form, setForm] = useState<Record<string, string>>(data.settings);
   const [busy, setBusy] = useState(false);
+  const [bgBusy, setBgBusy] = useState(false);
+  const [bgProgress, setBgProgress] = useState<string | null>(null);
+  const bgInput = useRef<HTMLInputElement | null>(null);
   const set = (k: string, v: string) => setForm((f) => ({ ...f, [k]: v }));
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -635,10 +714,126 @@ function SettingsTab({ data, onRefresh, toast }: { data: AdminData; onRefresh: (
     toast(r.ok ? 'ok' : 'err', r.ok ? 'Settings saved' : r.error || 'Failed');
     await onRefresh();
   };
+
+  const uploadBg = async (file: File) => {
+    if (!file) return;
+    if (file.size > 100 * 1024 * 1024) { toast('err', 'Max file size is 100 MB'); return; }
+    const isVideo = file.type.startsWith('video/');
+    setBgBusy(true); setBgProgress(`Uploading ${isVideo ? 'video' : 'photo'} (${(file.size / 1048576).toFixed(1)} MB)…`);
+    try {
+      const fd = new FormData(); fd.append('file', file);
+      const r = await api<{ type: string; url: string }>('/api/admin/theme-bg', { method: 'POST', body: fd });
+      if (!r.ok || !r.data) { toast('err', r.error || 'Upload failed'); return; }
+      setBgProgress(null);
+      toast('ok', `${isVideo ? 'Background video' : 'Background photo'} set`);
+      set('theme_bg_type', r.data.type); set('theme_bg_url', r.data.url);
+      await onRefresh();
+    } finally { setBgBusy(false); setBgProgress(null); }
+  };
+  const clearBg = async () => {
+    setBgBusy(true);
+    const r = await api('/api/admin/theme-bg', { method: 'POST', body: JSON.stringify({ clear: true }) });
+    setBgBusy(false);
+    if (!r.ok) { toast('err', r.error || 'Failed'); return; }
+    toast('ok', 'Background cleared');
+    set('theme_bg_type', ''); set('theme_bg_url', ''); set('theme_bg_poster', '');
+    await onRefresh();
+  };
+
+  const bgType = form.theme_bg_type || '';
+  const bgUrl = form.theme_bg_url || '';
+  const maintenance = form.maintenance_mode === '1';
+
   return (
     <form onSubmit={save} className="space-y-6">
-      <SectionHead title="Settings" sub="Automation, public copy and page content." />
+      <SectionHead title="Settings" sub="Automation, the site backdrop, maintenance mode, copy and the AI companion." />
 
+      {/* ── Maintenance mode ─────────────────────────────────────────────── */}
+      <div className={cn('rounded-card border p-5 transition-colors', maintenance ? 'border-warning/50 bg-warning/5' : 'border-line bg-surface')}>
+        <h3 className="inline-flex items-center gap-2 font-display text-lg font-extrabold"><Wrench className={cn('size-4', maintenance ? 'text-warning' : 'text-foreground-muted')} aria-hidden /> Maintenance mode</h3>
+        <p className="mt-1 text-sm text-foreground-muted">When on, every visitor sees a maintenance screen instead of the site. You (signed in to admin) still see the site with a warning banner.</p>
+        <label className="mt-4 flex items-center justify-between gap-3 rounded-control border border-line bg-surface-sunken px-4 py-3">
+          <span><span className="block text-sm font-semibold">Enable maintenance mode</span><span className="block text-xs text-foreground-subtle">{maintenance ? 'LIVE — visitors are seeing the maintenance screen once you save.' : 'Off — the site is public.'}</span></span>
+          <button type="button" role="switch" aria-checked={maintenance} onClick={() => set('maintenance_mode', maintenance ? '0' : '1')} className={cn('relative h-6 w-11 shrink-0 rounded-pill transition-colors', maintenance ? 'bg-warning' : 'bg-line-strong')}>
+            <span className={cn('absolute top-0.5 size-5 rounded-full bg-white shadow transition-transform', maintenance ? 'translate-x-[1.375rem]' : 'translate-x-0.5')} />
+          </button>
+        </label>
+        <label className="mt-3 block"><span className="text-xs font-bold text-foreground-muted">Message shown on the maintenance screen</span><input value={form.maintenance_message || ''} onChange={(e) => set('maintenance_message', e.target.value)} className="mt-1 w-full rounded-control border border-line bg-surface-sunken px-3 py-2 text-sm outline-none focus:border-primary/70" /></label>
+      </div>
+
+      {/* ── Theme background ──────────────────────────────────────────────── */}
+      <div className="panel rounded-card p-5">
+        <h3 className="inline-flex items-center gap-2 font-display text-lg font-extrabold"><Palette className="size-4 text-primary" aria-hidden /> Theme background</h3>
+        <p className="mt-1 text-sm text-foreground-muted">A video or photo that plays <b>fixed behind the whole site</b> — the page scrolls over it, the backdrop stays still and keeps playing. Max 100 MB. A shader adds depth and a dim slider keeps text readable.</p>
+
+        <div className="mt-4 grid gap-4 lg:grid-cols-[1fr_1.1fr]">
+          {/* current preview */}
+          <div className="relative aspect-video overflow-hidden rounded-control border border-line bg-surface-sunken">
+            {bgUrl ? (
+              bgType === 'video'
+                ? <video src={bgUrl} muted loop autoPlay playsInline className="absolute inset-0 size-full object-cover" />
+                : <img src={bgUrl} alt="Theme background preview" className="absolute inset-0 size-full object-cover" />
+            ) : (
+              <div className="absolute inset-0 grid place-items-center text-center text-xs text-foreground-subtle"><span><ImageIcon className="mx-auto mb-1 size-5" aria-hidden />No custom background<br />default velvet aurora is showing</span></div>
+            )}
+            {bgUrl ? <span className="absolute left-2 top-2 rounded-pill bg-black/70 px-2 py-0.5 text-[0.62rem] font-bold uppercase tracking-wider text-white">{bgType === 'video' ? 'Video' : 'Photo'} backdrop</span> : null}
+          </div>
+
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <input ref={bgInput} type="file" accept="video/mp4,video/webm,video/quicktime,video/ogg,image/jpeg,image/png,image/webp,image/avif,image/gif" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void uploadBg(f); e.target.value = ''; }} />
+              <button type="button" disabled={bgBusy} onClick={() => bgInput.current?.click()} className="signal-gradient inline-flex items-center gap-1.5 rounded-control px-4 py-2 text-sm font-extrabold text-primary-foreground shadow-glow disabled:opacity-60">
+                {bgBusy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Upload className="size-4" aria-hidden />} {bgBusy ? 'Uploading…' : 'Upload video or photo'}
+              </button>
+              {bgUrl ? <button type="button" disabled={bgBusy} onClick={() => void clearBg()} className="rounded-control border border-line px-4 py-2 text-sm font-semibold text-foreground-muted hover:border-danger/60 hover:text-danger disabled:opacity-60">Remove background</button> : null}
+            </div>
+            {bgProgress ? <p className="text-xs font-semibold text-primary">{bgProgress}</p> : null}
+            <p className="text-[0.7rem] text-foreground-subtle">Video: MP4 / WebM / MOV / OGG · Photo: JPG / PNG / WebP / AVIF / GIF · up to 100 MB</p>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="block"><span className="text-xs font-bold text-foreground-muted">Shader</span>
+                <select value={form.theme_bg_shader || 'aurora'} onChange={(e) => set('theme_bg_shader', e.target.value)} className="mt-1 w-full rounded-control border border-line bg-surface-sunken px-3 py-2 text-sm outline-none focus:border-primary/70">
+                  <option value="aurora">Aurora — coloured glow blend</option>
+                  <option value="noir">Noir — desaturated film look</option>
+                  <option value="ember">Ember — warm sunset burn</option>
+                </select>
+              </label>
+              <label className="block"><span className="text-xs font-bold text-foreground-muted">Darkness — {form.theme_bg_dim || '55'}%</span>
+                <input type="range" min={0} max={90} value={Number(form.theme_bg_dim || 55)} onChange={(e) => set('theme_bg_dim', e.target.value)} className="mt-3 w-full accent-[hsl(var(--primary))]" />
+              </label>
+            </div>
+            <p className="text-[0.7rem] text-foreground-subtle">Upload sets the background immediately; shader &amp; darkness apply when you press <b>Save settings</b>.</p>
+          </div>
+        </div>
+      </div>
+
+      {/* ── AI companion copy ────────────────────────────────────────────── */}
+      <div className="panel rounded-card p-5">
+        <h3 className="inline-flex items-center gap-2 font-display text-lg font-extrabold"><Bot className="size-4 text-accent" aria-hidden /> AI companion</h3>
+        <p className="mt-1 text-sm text-foreground-muted">The floating chat girl on the site. Providers and models are managed in the <b>AI companion</b> section of the sidebar.</p>
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <label className="flex items-center justify-between gap-3 rounded-control border border-line bg-surface-sunken px-4 py-3">
+            <span><span className="block text-sm font-semibold">Show the companion chat</span><span className="block text-xs text-foreground-subtle">Floating avatar + chat panel on every page.</span></span>
+            <input type="checkbox" checked={form.chat_enabled !== '0'} onChange={(e) => set('chat_enabled', e.target.checked ? '1' : '0')} className="size-5 accent-[hsl(var(--primary))]" />
+          </label>
+          <label className="block"><span className="text-xs font-bold text-foreground-muted">Character (avatar art)</span>
+            <select value={form.chat_persona || 'belle'} onChange={(e) => set('chat_persona', e.target.value)} className="mt-1 w-full rounded-control border border-line bg-surface-sunken px-3 py-2 text-sm outline-none focus:border-primary/70">
+              <option value="belle">Belle — red latex (default)</option>
+              <option value="kitty">Kitty — pink headphones</option>
+              <option value="girl_1">Girl 1 — wolf ears</option>
+              <option value="girl_2">Girl 2 — red braids</option>
+              <option value="girl_3">Girl 3 — orange top</option>
+              <option value="girl_4">Girl 4 — bunny</option>
+              <option value="girl_5">Girl 5 — gold dress</option>
+            </select>
+          </label>
+          <label className="block"><span className="text-xs font-bold text-foreground-muted">Name</span><input value={form.chat_name || ''} onChange={(e) => set('chat_name', e.target.value)} className="mt-1 w-full rounded-control border border-line bg-surface-sunken px-3 py-2 text-sm outline-none focus:border-primary/70" /></label>
+          <label className="block"><span className="text-xs font-bold text-foreground-muted">Greeting</span><input value={form.chat_greeting || ''} onChange={(e) => set('chat_greeting', e.target.value)} className="mt-1 w-full rounded-control border border-line bg-surface-sunken px-3 py-2 text-sm outline-none focus:border-primary/70" /></label>
+          <label className="block sm:col-span-2"><span className="text-xs font-bold text-foreground-muted">System prompt (personality)</span><textarea rows={3} value={form.chat_system_prompt || ''} onChange={(e) => set('chat_system_prompt', e.target.value)} className="mt-1 w-full rounded-control border border-line bg-surface-sunken px-3 py-2 text-sm outline-none focus:border-primary/70" /></label>
+        </div>
+      </div>
+
+      {/* ── Automation ─────────────────────────────────────────────────────── */}
       <div className="panel rounded-card p-5">
         <h3 className="inline-flex items-center gap-2 font-display text-lg font-extrabold"><Activity className="size-4 text-primary" aria-hidden /> Automation</h3>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
@@ -652,6 +847,7 @@ function SettingsTab({ data, onRefresh, toast }: { data: AdminData; onRefresh: (
         </div>
       </div>
 
+      {/* ── Page copy ─────────────────────────────────────────────────────── */}
       <div className="panel rounded-card p-5">
         <h3 className="inline-flex items-center gap-2 font-display text-lg font-extrabold"><ImageIcon className="size-4 text-brass" aria-hidden /> Gallery page copy</h3>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
@@ -669,7 +865,132 @@ function SettingsTab({ data, onRefresh, toast }: { data: AdminData; onRefresh: (
         </div>
       </div>
 
-      <div className="flex justify-end"><button disabled={busy} className="signal-gradient inline-flex items-center gap-2 rounded-control px-6 py-2.5 text-sm font-extrabold text-primary-foreground shadow-glow disabled:opacity-60">{busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null} Save settings</button></div>
+      <div className="flex justify-end"><button type="submit" disabled={busy} className="signal-gradient inline-flex items-center gap-2 rounded-control px-6 py-2.5 text-sm font-extrabold text-primary-foreground shadow-glow transition-transform hover:-translate-y-0.5 disabled:opacity-60">{busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null} {busy ? 'Saving…' : 'Save settings'}</button></div>
     </form>
+  );
+}
+
+/* --------------------------------- AI chat ---------------------------------- */
+
+function AiTab({ data, onRefresh, toast }: { data: AdminData; onRefresh: () => Promise<void>; toast: (k: 'ok' | 'err', t: string) => void }) {
+  const kinds = data.providerKinds;
+  const [kind, setKind] = useState(kinds[0]?.kind || 'openai');
+  const [label, setLabel] = useState('');
+  const [baseUrl, setBaseUrl] = useState(kinds[0]?.defaultBase || '');
+  const [apiKey, setApiKey] = useState('');
+  const [model, setModel] = useState(kinds[0]?.models[0] || '');
+  const [priority, setPriority] = useState('10');
+  const [busy, setBusy] = useState(false);
+  const [testing, setTesting] = useState<number | null>(null);
+
+  const kindMeta = kinds.find((k) => k.kind === kind);
+  const changeKind = (k: string) => {
+    setKind(k);
+    const meta = kinds.find((x) => x.kind === k);
+    setBaseUrl(meta?.defaultBase || '');
+    setModel(meta?.models[0] || '');
+  };
+
+  const add = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    const r = await api('/api/admin/ai', { method: 'POST', body: JSON.stringify({ label, kind, base_url: baseUrl, api_key: apiKey, model, priority: Number(priority) || 100, enabled: true }) });
+    setBusy(false);
+    if (!r.ok) { toast('err', r.error || 'Could not add provider'); return; }
+    toast('ok', 'Provider added — it joins the fallback chain by priority');
+    setLabel(''); setApiKey('');
+    await onRefresh();
+  };
+  const patch = async (id: number, body: Record<string, unknown>, msg: string) => {
+    const r = await api('/api/admin/ai', { method: 'PATCH', body: JSON.stringify({ id, ...body }) });
+    toast(r.ok ? 'ok' : 'err', r.ok ? msg : r.error || 'Failed');
+    await onRefresh();
+  };
+  const remove = async (id: number) => {
+    const r = await api(`/api/admin/ai?id=${id}`, { method: 'DELETE' });
+    toast(r.ok ? 'ok' : 'err', r.ok ? 'Provider removed' : r.error || 'Failed');
+    await onRefresh();
+  };
+  const test = async (id: number) => {
+    setTesting(id);
+    const r = await api<{ ok: boolean; message: string }>('/api/admin/ai', { method: 'PATCH', body: JSON.stringify({ id, action: 'test' }) });
+    setTesting(null);
+    if (!r.ok) { toast('err', r.error || 'Test failed'); return; }
+    toast(r.data?.ok ? 'ok' : 'err', r.data?.message || (r.data?.ok ? 'Works' : 'Failed'));
+    await onRefresh();
+  };
+
+  const ordered = [...data.providers].sort((a, b) => a.priority - b.priority || a.id - b.id);
+
+  return (
+    <div className="space-y-6">
+      <SectionHead title="AI companion" sub="Providers are tried in priority order — if the first one fails, errors or is rate-limited, the next takes over automatically." />
+
+      <div className="panel rounded-card p-5">
+        <h3 className="font-display text-lg font-extrabold">Fallback chain</h3>
+        {ordered.length === 0 ? (
+          <p className="mt-2 text-sm text-foreground-muted">No providers yet. Add one below — the chat stays hidden/unavailable until a provider answers.</p>
+        ) : (
+          <ol className="mt-3 space-y-2">
+            {ordered.map((p, i) => (
+              <li key={p.id} className="flex items-center gap-3 rounded-control border border-line bg-surface-sunken px-3 py-2 text-sm">
+                <span className="grid size-7 shrink-0 place-items-center rounded-full bg-surface-raised font-display text-sm font-extrabold text-brass">{i + 1}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-semibold">{p.label || p.kind} <span className="font-mono text-xs font-normal text-foreground-subtle">· {p.model}</span></span>
+                  <span className="block text-[0.68rem] text-foreground-subtle">{p.kind} · priority {p.priority} {p.last_ok_at ? `· last ok ${formatRelativeTime(p.last_ok_at)}` : '· not used yet'}</span>
+                </span>
+                <span className={cn('rounded-pill px-2 py-0.5 text-[0.62rem] font-bold uppercase', !p.enabled ? 'bg-surface-raised text-foreground-subtle' : p.last_error ? 'bg-warning/15 text-warning' : 'bg-success/15 text-success')}>{!p.enabled ? 'off' : p.last_error ? 'error' : 'ready'}</span>
+              </li>
+            ))}
+          </ol>
+        )}
+      </div>
+
+      <form onSubmit={add} className="panel rounded-card p-5">
+        <h3 className="font-display text-lg font-extrabold">Add provider</h3>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <label className="block"><span className="text-xs font-bold text-foreground-muted">Kind</span>
+            <select value={kind} onChange={(e) => changeKind(e.target.value)} className="mt-1 w-full rounded-control border border-line bg-surface-sunken px-3 py-2 text-sm outline-none focus:border-primary/70">
+              {kinds.map((k) => <option key={k.kind} value={k.kind}>{k.label}</option>)}
+            </select>
+          </label>
+          <label className="block"><span className="text-xs font-bold text-foreground-muted">Label (optional)</span><input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="e.g. OpenAI · main" className="mt-1 w-full rounded-control border border-line bg-surface-sunken px-3 py-2 text-sm outline-none focus:border-primary/70" /></label>
+          <label className="block sm:col-span-2"><span className="text-xs font-bold text-foreground-muted">Base URL <span className="font-normal text-foreground-subtle">(OpenAI-compatible: works with OpenAI, OpenRouter, Groq, Together, a local server…)</span></span><input value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder={kindMeta?.defaultBase || 'https://api.openai.com/v1'} className="mt-1 w-full rounded-control border border-line bg-surface-sunken px-3 py-2 font-mono text-xs outline-none focus:border-primary/70" /></label>
+          <label className="block"><span className="text-xs font-bold text-foreground-muted">API key</span><input value={apiKey} onChange={(e) => setApiKey(e.target.value)} type="password" autoComplete="off" placeholder="sk-…" className="mt-1 w-full rounded-control border border-line bg-surface-sunken px-3 py-2 font-mono text-xs outline-none focus:border-primary/70" /></label>
+          <label className="block"><span className="text-xs font-bold text-foreground-muted">Model</span><input value={model} onChange={(e) => setModel(e.target.value)} list="ai-models" placeholder="gpt-4o-mini" className="mt-1 w-full rounded-control border border-line bg-surface-sunken px-3 py-2 font-mono text-xs outline-none focus:border-primary/70" />
+            <datalist id="ai-models">{(kindMeta?.models || []).map((m) => <option key={m} value={m} />)}</datalist>
+          </label>
+          <label className="block"><span className="text-xs font-bold text-foreground-muted">Priority (lower = tried first)</span><input value={priority} onChange={(e) => setPriority(e.target.value)} type="number" className="mt-1 w-full rounded-control border border-line bg-surface-sunken px-3 py-2 text-sm outline-none focus:border-primary/70" /></label>
+          <div className="flex items-end sm:col-span-1"><button disabled={busy || !model.trim()} className="signal-gradient inline-flex w-full items-center justify-center gap-1.5 rounded-control px-5 py-2.5 text-sm font-extrabold text-primary-foreground shadow-glow disabled:opacity-60">{busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Plus className="size-4" aria-hidden />} Add provider</button></div>
+        </div>
+      </form>
+
+      {data.providers.length > 0 ? (
+        <div className="space-y-3">
+          {ordered.map((p) => (
+            <div key={p.id} className="panel rounded-card p-4">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="flex flex-wrap items-center gap-2 font-semibold">
+                    {p.label || p.kind}
+                    <span className="rounded-pill border border-line px-2 py-0.5 text-[0.62rem] font-bold text-foreground-subtle">{p.kind}</span>
+                    <span className="rounded-pill border border-line px-2 py-0.5 text-[0.62rem] font-bold text-foreground-subtle">priority {p.priority}</span>
+                    {!p.enabled ? <span className="rounded-pill bg-surface-raised px-2 py-0.5 text-[0.62rem] font-bold uppercase text-foreground-subtle">off</span> : null}
+                  </p>
+                  <p className="mt-0.5 font-mono text-xs text-foreground-subtle">{p.model} · {p.base_url || 'default base'} · key {p.api_key || '—'}</p>
+                </div>
+                <div className="flex flex-wrap items-center justify-end gap-1.5">
+                  <button type="button" disabled={testing === p.id} onClick={() => void test(p.id)} className="inline-flex items-center gap-1.5 rounded-pill border border-line px-3 py-1 text-[0.66rem] font-bold text-foreground-muted hover:border-primary/60 hover:text-foreground disabled:opacity-60">{testing === p.id ? <Loader2 className="size-3 animate-spin" aria-hidden /> : <Play className="size-3" aria-hidden />} Test</button>
+                  <button type="button" onClick={() => void patch(p.id, { enabled: !p.enabled }, p.enabled ? 'Provider disabled' : 'Provider enabled')} className="rounded-pill border border-line px-2.5 py-1 text-[0.66rem] font-bold text-foreground-muted hover:text-foreground">{p.enabled ? 'Disable' : 'Enable'}</button>
+                  <button type="button" aria-label="Delete provider" onClick={() => void remove(p.id)} className="grid size-7 place-items-center rounded-full text-foreground-subtle hover:bg-danger/15 hover:text-danger"><Trash2 className="size-3.5" aria-hidden /></button>
+                </div>
+              </div>
+              {p.last_error ? <p className="mt-2 rounded-control border border-warning/30 bg-warning/10 px-3 py-1.5 text-xs text-warning" title={p.last_error}>{p.last_error}</p> : null}
+            </div>
+          ))}
+        </div>
+      ) : null}
+      <p className="text-xs text-foreground-subtle">Tip: add two or more providers with different priorities for resilience — when the first one is down or out of credits, the next answers the visitor transparently in the same chat message.</p>
+    </div>
   );
 }

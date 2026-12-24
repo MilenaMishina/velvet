@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 
 import { isAdminRequest } from '@/lib/admin';
-import { many, one, query } from '@/lib/db';
+import { invalidateCaches, many, one, query } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,6 +34,7 @@ export async function PATCH(request: NextRequest) {
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 });
   if (body.status === 'published' || body.status === 'hidden') await query(`UPDATE posts SET status = $1 WHERE id = $2`, [body.status, id]);
   if (typeof body.pinned === 'boolean') await query(`UPDATE posts SET pinned_at = ${body.pinned ? 'NOW()' : 'NULL'} WHERE id = $1`, [id]);
+  invalidateCaches();
   const row = await one(`SELECT id, status, pinned_at::text FROM posts WHERE id = $1`, [id]);
   return NextResponse.json({ data: { post: row } });
 }

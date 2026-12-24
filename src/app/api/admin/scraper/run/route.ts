@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 
 import { isAdminRequest } from '@/lib/admin';
-import { many } from '@/lib/db';
+import { invalidateCaches, many } from '@/lib/db';
 import { isScrapeRunning, runScrape } from '@/lib/scraper/run';
 
 export const dynamic = 'force-dynamic';
@@ -27,6 +27,7 @@ export async function POST(request: NextRequest) {
   const pages = typeof body.pages === 'number' && Number.isFinite(body.pages) ? Math.max(1, Math.min(20, Math.floor(body.pages))) : undefined;
   try {
     const summary = await runScrape({ trigger: 'manual', siteIds, pages });
+    invalidateCaches();
     return NextResponse.json({ data: summary });
   } catch (error) {
     console.error('[admin scrape]', error);

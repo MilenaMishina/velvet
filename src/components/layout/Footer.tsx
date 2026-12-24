@@ -1,11 +1,13 @@
 import Link from 'next/link';
 
+import { BrandLogo } from '@/components/layout/BrandLogo';
+
 export function Footer() {
   return (
     <footer className="mt-20 border-t border-line pb-24 md:pb-8">
       <div className="mx-auto grid max-w-[1720px] gap-8 px-4 py-10 sm:px-6 md:grid-cols-[1.4fr_1fr_1fr] lg:px-8">
         <div>
-          <p className="font-display text-xl font-extrabold tracking-[-0.03em]">Velvet</p>
+          <BrandLogo size="md" />
           <p className="mt-2 max-w-sm text-sm text-foreground-muted">
             A nocturnal index of adult video houses. Velvet links to the publishers’ own pages and streams — nothing is re-hosted.
           </p>
