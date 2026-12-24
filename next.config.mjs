@@ -18,7 +18,7 @@ const csp = [
   "media-src 'self' blob: https:",
   "frame-src 'self' https:",
   "child-src 'self' https:",
-  "connect-src 'self' https:",
+  "connect-src 'self' blob: https:",
   'upgrade-insecure-requests',
 ].join('; ');
 
@@ -30,6 +30,9 @@ const nextConfig = {
   experimental: {
     // pg uses Node built-ins (fs, net); keep it out of the bundle.
     serverComponentsExternalPackages: ['pg'],
+    // Every page is force-dynamic; one build worker keeps `next build` inside the
+    // 2 GB BotKeep workload (4 workers OOM the static-generation phase on small hosts).
+    cpus: 1,
   },
   async headers() {
     return [

@@ -743,10 +743,34 @@ function SettingsTab({ data, onRefresh, toast }: { data: AdminData; onRefresh: (
   const bgType = form.theme_bg_type || '';
   const bgUrl = form.theme_bg_url || '';
   const maintenance = form.maintenance_mode === '1';
+  const landingShowcase = form.landing_mode === 'showcase';
 
   return (
     <form onSubmit={save} className="space-y-6">
-      <SectionHead title="Settings" sub="Automation, the site backdrop, maintenance mode, copy and the AI companion." />
+      <SectionHead title="Settings" sub="Landing page, the site backdrop, maintenance mode, copy and the AI companion." />
+
+      {/* ── Landing page mode ────────────────────────────────────────────── */}
+      <div className={cn('rounded-card border p-5 transition-colors', landingShowcase ? 'border-accent/50 bg-accent/5' : 'border-line bg-surface')}>
+        <h3 className="inline-flex items-center gap-2 font-display text-lg font-extrabold"><Sparkles className={cn('size-4', landingShowcase ? 'text-accent' : 'text-primary')} aria-hidden /> Landing page</h3>
+        <p className="mt-1 text-sm text-foreground-muted">Two home page experiences. The rest of the site is identical.</p>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          <button type="button" onClick={() => set('landing_mode', 'live3d')} aria-pressed={!landingShowcase} className={cn('rounded-control border p-4 text-left transition-colors', !landingShowcase ? 'border-primary bg-primary/10 shadow-glow' : 'border-line bg-surface-sunken hover:border-primary/50')}>
+            <span className="flex items-center justify-between gap-2">
+              <span className="text-sm font-extrabold">Live 3D host + chat</span>
+              <span className={cn('grid size-5 place-items-center rounded-full border', !landingShowcase ? 'border-primary bg-primary text-primary-foreground' : 'border-line-strong')}>{!landingShowcase ? <Check className="size-3" aria-hidden /> : null}</span>
+            </span>
+            <span className="mt-1.5 block text-xs leading-relaxed text-foreground-muted">The VRM host on the hero (click, hold &amp; drag to bend her) and the floating AI companion chat on every page.</span>
+          </button>
+          <button type="button" onClick={() => set('landing_mode', 'showcase')} aria-pressed={landingShowcase} className={cn('rounded-control border p-4 text-left transition-colors', landingShowcase ? 'border-accent bg-accent/10 shadow-glow' : 'border-line bg-surface-sunken hover:border-accent/50')}>
+            <span className="flex items-center justify-between gap-2">
+              <span className="text-sm font-extrabold">Image showcase — crash &amp; shred deck</span>
+              <span className={cn('grid size-5 place-items-center rounded-full border', landingShowcase ? 'border-accent bg-accent text-accent-foreground' : 'border-line-strong')}>{landingShowcase ? <Check className="size-3" aria-hidden /> : null}</span>
+            </span>
+            <span className="mt-1.5 block text-xs leading-relaxed text-foreground-muted">Replaces the 3D host with a kinetic photo deck — covers crash in, then tear into strips and fly away. The floating chat is hidden too.</span>
+          </button>
+        </div>
+        <p className="mt-3 text-[0.7rem] text-foreground-subtle">Showcase images live in <code className="rounded bg-surface-sunken px-1 py-0.5">public/showcase/</code> and are listed in <code className="rounded bg-surface-sunken px-1 py-0.5">public/showcase/manifest.json</code>. Press <b>Save settings</b> to apply the mode.</p>
+      </div>
 
       {/* ── Maintenance mode ─────────────────────────────────────────────── */}
       <div className={cn('rounded-card border p-5 transition-colors', maintenance ? 'border-warning/50 bg-warning/5' : 'border-line bg-surface')}>
@@ -764,7 +788,7 @@ function SettingsTab({ data, onRefresh, toast }: { data: AdminData; onRefresh: (
       {/* ── Theme background ──────────────────────────────────────────────── */}
       <div className="panel rounded-card p-5">
         <h3 className="inline-flex items-center gap-2 font-display text-lg font-extrabold"><Palette className="size-4 text-primary" aria-hidden /> Theme background</h3>
-        <p className="mt-1 text-sm text-foreground-muted">A video or photo that plays <b>fixed behind the whole site</b> — the page scrolls over it, the backdrop stays still and keeps playing. Max 100 MB. A shader adds depth and a dim slider keeps text readable.</p>
+        <p className="mt-1 text-sm text-foreground-muted">A video or photo that <b>replaces the whole site backdrop</b> — edge to edge, behind every card and title, while the page scrolls over it. Videos <b>loop seamlessly</b> (cross-faded seam, no restart flash). Max 100 MB. A shader adds a film look and the dim slider keeps text readable.</p>
 
         <div className="mt-4 grid gap-4 lg:grid-cols-[1fr_1.1fr]">
           {/* current preview */}
@@ -796,6 +820,7 @@ function SettingsTab({ data, onRefresh, toast }: { data: AdminData; onRefresh: (
                   <option value="aurora">Aurora — coloured glow blend</option>
                   <option value="noir">Noir — desaturated film look</option>
                   <option value="ember">Ember — warm sunset burn</option>
+                  <option value="none">None — raw media, no filter</option>
                 </select>
               </label>
               <label className="block"><span className="text-xs font-bold text-foreground-muted">Darkness — {form.theme_bg_dim || '55'}%</span>

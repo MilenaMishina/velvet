@@ -261,6 +261,8 @@ const DEFAULT_SETTINGS: Record<string, string> = {
   theme_bg_dim: '55',           // 0..90 overlay darkness
   // AI companion
   chat_enabled: '1',
+  // Landing page mode: 'live3d' = the live VRM host + chat; 'showcase' = image showcase stage, no 3D host, no chat.
+  landing_mode: 'live3d',
   chat_name: 'Belle',
   chat_persona: 'belle',        // which character art to use (belle | kitty | girl_1..girl_5)
   chat_greeting: 'Hey you 😘 I am Belle — your Velvet guide. Ask me what to watch tonight, or just say hi.',

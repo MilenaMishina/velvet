@@ -4,6 +4,8 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { KeyRound, ShieldCheck } from 'lucide-react';
 
+import { AuthScene } from '@/components/layout/HostPeek';
+
 export function AdminLogin() {
   const router = useRouter();
   const [password, setPassword] = useState('');
@@ -21,11 +23,11 @@ export function AdminLogin() {
   };
 
   return (
-    <div className="mx-auto flex min-h-[80vh] max-w-sm flex-col justify-center px-4 py-14">
-      <div className="panel rounded-card p-7">
+    <AuthScene host="girl_5" line="Operators only, sweetheart.">
+      <div className="panel relative w-full max-w-[25rem] rounded-card p-7 shadow-lifted sm:p-8">
         <span className="signal-gradient grid size-11 place-items-center rounded-control shadow-glow"><ShieldCheck className="size-5 text-primary-foreground" aria-hidden /></span>
-        <h1 className="mt-4 font-display text-3xl font-extrabold tracking-[-0.03em]">Velvet Admin</h1>
-        <p className="mt-1 text-sm text-foreground-muted">Operator console — enter the admin password to continue.</p>
+        <h1 className="mt-4 font-display text-[2.1rem] font-extrabold leading-[1] tracking-[-0.04em]">Velvet Admin</h1>
+        <p className="mt-1.5 text-sm text-foreground-muted">Operator console — enter the admin password to continue.</p>
         <form onSubmit={submit} className="mt-6 space-y-4">
           <label className="block">
             <span className="text-xs font-bold text-foreground-muted">Admin password</span>
@@ -38,6 +40,6 @@ export function AdminLogin() {
           <button disabled={busy} className="signal-gradient w-full rounded-control py-2.5 text-sm font-extrabold text-primary-foreground shadow-glow disabled:opacity-60">{busy ? 'Signing in…' : 'Enter console'}</button>
         </form>
       </div>
-    </div>
+    </AuthScene>
   );
 }

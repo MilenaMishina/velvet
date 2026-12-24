@@ -1,15 +1,37 @@
 'use client';
 
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { useEffect, useRef, useState } from 'react';
-import { ArrowDown, Flame, Play, Sparkles, TrendingUp } from 'lucide-react';
+import { ArrowDown, MessageCircle, Play, Sparkles, TrendingUp } from 'lucide-react';
 
 import { formatCompactNumber } from '@/lib/format';
+import { cn } from '@/lib/utils';
+
+const LiveHost = dynamic(() => import('@/components/live-host/LiveHost').then((m) => m.LiveHost), {
+  ssr: false,
+  loading: () => (
+    <div className="grid size-full place-items-center">
+      <span className="size-10 animate-spin rounded-full border-2 border-primary/30 border-t-primary" aria-hidden />
+    </div>
+  ),
+});
+
+const ShowcaseStage = dynamic(() => import('@/components/showcase/ShowcaseStage').then((m) => m.ShowcaseStage), {
+  ssr: false,
+  loading: () => (
+    <div className="grid size-full place-items-center">
+      <span className="size-10 animate-spin rounded-full border-2 border-primary/30 border-t-primary" aria-hidden />
+    </div>
+  ),
+});
 
 interface HeroProps {
   stats: { posts: number; videos: number; sites: number; today: number };
   houses: Array<{ id: string; name: string; accent: string; accent2: string }>;
   featured?: Array<{ id: string; title: string; thumb: string | null }>;
+  /** 'live3d' = the VRM host + companion chat; 'showcase' = kinetic photo deck, no 3D, no chat. */
+  landingMode?: 'live3d' | 'showcase';
 }
 
 const TAGLINES = [
@@ -20,15 +42,18 @@ const TAGLINES = [
 ];
 
 /**
- * Homepage hero — a living stage:
- *  • animated aurora + shader vignette backdrop (pure CSS gradients)
- *  • Belle (red-latex host) and friends as parallax layers driven by pointer + scroll
- *  • rotating tagline, count-up stats and staggered entrance
+ * Homepage hero — a living stage.
+ *  • Left: headline, rotating tagline, CTAs, live stats.
+ *  • Right: the live 3D host (VRM + hand-keyed motion pack). She breathes, blinks and
+ *    follows your cursor; click her to play, hold & drag to bend her back/forward.
+ *  • Behind: aurora shader, morphing blobs, grid, grain and parallax floaters.
  */
-export function HeroFX({ stats, houses, featured = [] }: HeroProps) {
+export function HeroFX({ stats, houses, featured = [], landingMode = 'live3d' }: HeroProps) {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const [tagline, setTagline] = useState(0);
   const [mounted, setMounted] = useState(false);
+  const [hostReady, setHostReady] = useState(false);
+  const showcase = landingMode === 'showcase';
 
   useEffect(() => {
     setMounted(true);
@@ -87,14 +112,13 @@ export function HeroFX({ stats, houses, featured = [] }: HeroProps) {
         <div className="hero-blob hero-blob-c parallax-layer" style={{ ['--depth' as string]: 18 }} />
         <div className="hero-grid absolute inset-0" />
         <div className="hero-noise absolute inset-0" />
-        {/* bottom fade into the page background */}
         <div className="absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-background to-transparent" />
       </div>
 
-      <div className="mx-auto grid max-w-[1720px] items-center gap-6 px-4 pb-14 pt-10 sm:px-6 sm:pt-14 lg:grid-cols-[1.08fr_0.92fr] lg:px-8 lg:pb-20">
+      <div className="mx-auto grid max-w-[1720px] items-stretch gap-4 px-4 pb-10 pt-8 sm:px-6 sm:pt-10 lg:min-h-[calc(100vh-4rem)] lg:grid-cols-[1.02fr_0.98fr] lg:gap-0 lg:px-8 lg:pb-0 lg:pt-0">
         {/* ── Copy column ──────────────────────────────────────────────────── */}
-        <div className="relative z-10">
-          <p className={`inline-flex items-center gap-2 rounded-pill border border-primary/30 bg-primary/10 px-3.5 py-1.5 text-xs font-semibold text-foreground-muted backdrop-blur-sm ${mounted ? 'animate-fade-up' : 'opacity-0'}`}>
+        <div className="relative z-10 flex flex-col justify-center py-2 lg:py-16">
+          <p className={`inline-flex w-fit items-center gap-2 rounded-pill border border-primary/30 bg-primary/10 px-3.5 py-1.5 text-xs font-semibold text-foreground-muted backdrop-blur-sm ${mounted ? 'animate-fade-up' : 'opacity-0'}`}>
             <span className="relative flex size-2" aria-hidden>
               <span className="absolute inline-flex size-full animate-ping rounded-full bg-primary opacity-70" />
               <span className="relative inline-flex size-2 rounded-full bg-primary" />
@@ -102,7 +126,7 @@ export function HeroFX({ stats, houses, featured = [] }: HeroProps) {
             {formatCompactNumber(stats.posts)} posts · {formatCompactNumber(stats.videos)} videos · {stats.sites} houses
           </p>
 
-          <h1 id="hero-heading" className={`mt-6 font-display text-[2.65rem] font-extrabold leading-[0.95] tracking-[-0.05em] sm:text-6xl lg:text-[4.6rem] ${mounted ? 'animate-fade-up' : 'opacity-0'}`} style={{ animationDelay: '80ms' }}>
+          <h1 id="hero-heading" className={`mt-5 font-display text-[2.65rem] font-extrabold leading-[0.95] tracking-[-0.05em] sm:text-6xl xl:text-[4.6rem] ${mounted ? 'animate-fade-up' : 'opacity-0'}`} style={{ animationDelay: '80ms' }}>
             The after-hours
             <span className="block">
               <span className="signal-text bg-[length:200%_auto] animate-[brandSheen_7s_ease-in-out_infinite]">index</span>
@@ -119,11 +143,29 @@ export function HeroFX({ stats, houses, featured = [] }: HeroProps) {
             ))}
           </div>
 
-          <div className={`mt-7 flex flex-wrap items-center gap-3 ${mounted ? 'animate-fade-up' : 'opacity-0'}`} style={{ animationDelay: '240ms' }}>
+          <p className={`mt-4 max-w-md text-sm leading-relaxed text-foreground-muted ${mounted ? 'animate-fade-up' : 'opacity-0'}`} style={{ animationDelay: '200ms' }}>
+            {showcase ? (
+              <>Tonight’s spotlight — a living wall of covers that crash in and tear away, one after another. Step through the deck or let it play.</>
+            ) : (
+              <>Meet <span className="font-bold text-foreground">Belle</span> — your live 3D host. She’s not a picture: tap her to play,
+              hold &amp; drag to bend her back or forward, then ask her what to watch tonight.</>
+            )}
+          </p>
+
+          <div className={`mt-6 flex flex-wrap items-center gap-3 ${mounted ? 'animate-fade-up' : 'opacity-0'}`} style={{ animationDelay: '240ms' }}>
             <Link href="#houses" className="signal-gradient group inline-flex items-center gap-2 rounded-pill px-6 py-3 text-sm font-extrabold text-primary-foreground shadow-glow transition-transform hover:-translate-y-0.5">
               <Sparkles className="size-4 transition-transform group-hover:rotate-12" aria-hidden />
               Explore the houses
             </Link>
+            {!showcase ? (
+              <button
+                type="button"
+                onClick={() => window.dispatchEvent(new CustomEvent('velvet:open-chat'))}
+                className="inline-flex items-center gap-2 rounded-pill border border-primary/45 bg-primary/10 px-6 py-3 text-sm font-bold text-foreground backdrop-blur-sm transition-colors hover:border-primary hover:text-primary"
+              >
+                <MessageCircle className="size-4 text-primary" aria-hidden /> Talk to Belle
+              </button>
+            ) : null}
             <Link href="/trending" className="inline-flex items-center gap-2 rounded-pill border border-line bg-surface/70 px-6 py-3 text-sm font-bold text-foreground backdrop-blur-sm transition-colors hover:border-primary/60 hover:text-primary">
               <TrendingUp className="size-4" aria-hidden /> Trending today
             </Link>
@@ -133,68 +175,71 @@ export function HeroFX({ stats, houses, featured = [] }: HeroProps) {
           </div>
 
           {/* Mini stats strip */}
-          <dl className={`mt-9 grid max-w-lg grid-cols-3 gap-3 ${mounted ? 'animate-fade-up' : 'opacity-0'}`} style={{ animationDelay: '320ms' }}>
+          <dl className={`mt-8 grid max-w-lg grid-cols-3 gap-3 ${mounted ? 'animate-fade-up' : 'opacity-0'}`} style={{ animationDelay: '320ms' }}>
             <div className="rounded-card border border-line bg-surface/60 px-4 py-3 backdrop-blur-sm">
-              <dt className="text-[0.62rem] font-bold uppercase tracking-[0.12em] text-foreground-subtle">Posts indexed</dt>
+              <dt className="text-[0.62rem] font-bold uppercase tracking-[0.12em] text-foreground-muted">Posts indexed</dt>
               <dd className="mt-1 font-display text-2xl font-extrabold tabular-nums">{formatCompactNumber(stats.posts)}</dd>
             </div>
             <div className="rounded-card border border-line bg-surface/60 px-4 py-3 backdrop-blur-sm">
-              <dt className="text-[0.62rem] font-bold uppercase tracking-[0.12em] text-foreground-subtle">Videos</dt>
+              <dt className="text-[0.62rem] font-bold uppercase tracking-[0.12em] text-foreground-muted">Videos</dt>
               <dd className="mt-1 font-display text-2xl font-extrabold tabular-nums">{formatCompactNumber(stats.videos)}</dd>
             </div>
             <div className="rounded-card border border-line bg-surface/60 px-4 py-3 backdrop-blur-sm">
-              <dt className="text-[0.62rem] font-bold uppercase tracking-[0.12em] text-foreground-subtle">Last 24 hours</dt>
+              <dt className="text-[0.62rem] font-bold uppercase tracking-[0.12em] text-foreground-muted">Last 24 hours</dt>
               <dd className="mt-1 font-display text-2xl font-extrabold tabular-nums text-primary">+{formatCompactNumber(stats.today)}</dd>
             </div>
           </dl>
         </div>
 
-        {/* ── Character stage ──────────────────────────────────────────────── */}
-        <div className="relative hidden min-h-[560px] lg:block" aria-hidden>
-          {/* Halo behind Belle */}
-          <div className="parallax-layer absolute right-[-6%] top-1/2 h-[520px] w-[520px] -translate-y-1/2 rounded-full bg-[radial-gradient(circle,hsl(345_94%_58%/0.42),transparent_62%)] blur-2xl" style={{ ['--depth' as string]: 10 }} />
-          <div className="parallax-layer absolute right-[2%] top-[2%] z-20 h-[560px] w-[560px] select-none" style={{ ['--depth' as string]: -22 }}>
-            <div className="absolute inset-0 animate-[floatY_7s_ease-in-out_infinite]">
-              <img src="/assets/girls/belle.webp" alt="" draggable={false} className="size-full object-contain drop-shadow-[0_30px_60px_rgba(0,0,0,0.65)] contrast-[1.04] saturate-[1.08]" />
+        {/* ── Stage (3D host or showcase deck) ─────────────────────────────── */}
+        <div className="relative -mx-4 min-h-[26rem] sm:mx-0 sm:min-h-[32rem] lg:mx-0 lg:min-h-[38rem]">
+          {/* halo + parallax floaters BEHIND the canvas (canvas is transparent).
+              In showcase mode the deck owns the stage, so the floaters/chips are hidden. */}
+          <div aria-hidden className={cn('pointer-events-none absolute inset-0 overflow-hidden', showcase && 'hidden')}>
+            <div className="parallax-layer absolute left-1/2 top-1/2 h-[min(78%,30rem)] w-[min(90%,30rem)] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(circle,hsl(345_94%_58%/0.34),hsl(278_88%_60%/0.16)_45%,transparent_68%)] blur-2xl" style={{ ['--depth' as string]: 10 }} />
+            <div className="parallax-layer absolute left-[6%] top-[12%] z-10 h-14 w-14 rounded-2xl border border-primary/40 bg-primary/10 backdrop-blur-md sm:h-16 sm:w-16" style={{ ['--depth' as string]: 46, animation: 'floatY 7s ease-in-out infinite' }} />
+            <div className="parallax-layer absolute right-[8%] top-[22%] z-10 h-9 w-9 rotate-12 rounded-full border border-accent/50 bg-accent/15 backdrop-blur-md" style={{ ['--depth' as string]: 62, animation: 'floatY 9s ease-in-out infinite', animationDelay: '-2s' }} />
+            <div className="parallax-layer absolute bottom-[16%] left-[10%] z-10 h-6 w-6 -rotate-12 rounded-lg border border-brass/50 bg-brass/15 backdrop-blur-md" style={{ ['--depth' as string]: 54, animation: 'floatY 8s ease-in-out infinite', animationDelay: '-4s' }} />
+            {/* House chips orbiting the stage */}
+            <div className="parallax-layer absolute right-[4%] top-[8%] z-10 hidden flex-col items-end gap-2 sm:flex" style={{ ['--depth' as string]: 18 }}>
+              {houses.slice(0, 3).map((h, i) => (
+                <span key={h.id} className="flex items-center gap-2 rounded-pill border border-line bg-surface/75 px-3 py-1.5 text-[0.68rem] font-bold text-foreground shadow-card backdrop-blur-md" style={{ animation: `floatY ${6 + i}s ease-in-out infinite`, animationDelay: `${i * -1.4}s` }}>
+                  <span className="size-2 rounded-full" style={{ background: `linear-gradient(120deg, ${h.accent}, ${h.accent2})` }} />
+                  {h.name}
+                </span>
+              ))}
             </div>
+            {featured[0] ? (
+              <Link href={`/watch/${featured[0].id}`} className="parallax-layer group absolute bottom-[8%] left-[2%] z-10 hidden w-[132px] overflow-hidden rounded-card border border-line bg-surface/80 p-2 shadow-lifted backdrop-blur-md 2xl:block" style={{ ['--depth' as string]: 34 }}>
+                <div className="relative aspect-[3/4] overflow-hidden rounded-lg bg-surface-sunken">
+                  {featured[0].thumb ? <img src={featured[0].thumb} alt="" className="size-full object-cover transition-transform duration-700 group-hover:scale-105" loading="eager" /> : null}
+                  <span className="absolute bottom-1.5 left-1.5 rounded bg-black/70 px-1.5 py-0.5 text-[0.6rem] font-bold uppercase tracking-wider text-white">Pick of the night</span>
+                </div>
+                <p className="mt-2 line-clamp-2 text-[0.72rem] font-semibold leading-snug text-foreground">{featured[0].title}</p>
+              </Link>
+            ) : null}
           </div>
-          {/* Floating mini cards: featured poster + kitty peek */}
-          {featured[0] ? (
-            <Link href={`/watch/${featured[0].id}`} className="parallax-layer group absolute left-0 top-[6%] z-30 block w-[170px] overflow-hidden rounded-card border border-line bg-surface/80 p-2 shadow-lifted backdrop-blur-md" style={{ ['--depth' as string]: 34 }}>
-              <div className="relative aspect-[3/4] overflow-hidden rounded-lg bg-surface-sunken">
-                {featured[0].thumb ? <img src={featured[0].thumb} alt="" className="size-full object-cover transition-transform duration-700 group-hover:scale-105" loading="eager" /> : null}
-                <span className="absolute bottom-1.5 left-1.5 rounded bg-black/70 px-1.5 py-0.5 text-[0.6rem] font-bold uppercase tracking-wider text-white">Pick of the night</span>
-              </div>
-              <p className="mt-2 line-clamp-2 text-[0.72rem] font-semibold leading-snug text-foreground">{featured[0].title}</p>
-            </Link>
-          ) : null}
-          <div className="parallax-layer absolute bottom-[5%] left-[14%] z-10 h-[290px] w-[290px]" style={{ ['--depth' as string]: 46 }}>
-            <div className="absolute inset-0 animate-[floatY_9s_ease-in-out_infinite] [animation-delay:-2.5s]">
-              <img src="/assets/girls/kitty.webp" alt="" draggable={false} className="size-full object-contain opacity-90 drop-shadow-[0_20px_40px_rgba(0,0,0,0.6)]" />
+
+          {/* The stage: live 3D host (transparent canvas over the aurora) OR the kinetic photo deck. */}
+          {showcase ? (
+            <div className="relative z-[5] h-full min-h-[26rem] w-full sm:min-h-[32rem] lg:min-h-[38rem]">
+              <ShowcaseStage />
             </div>
-          </div>
-          {/* House tags orbiting the stage */}
-          <div className="parallax-layer absolute right-[-2%] top-[8%] z-30 flex flex-col gap-2" style={{ ['--depth' as string]: 18 }}>
-            {houses.slice(0, 3).map((h, i) => (
-              <span key={h.id} className="flex items-center gap-2 rounded-pill border border-line bg-surface/75 px-3 py-1.5 text-[0.68rem] font-bold text-foreground shadow-card backdrop-blur-md" style={{ animation: `floatY ${6 + i}s ease-in-out infinite`, animationDelay: `${i * -1.4}s` }}>
-                <span className="size-2 rounded-full" style={{ background: `linear-gradient(120deg, ${h.accent}, ${h.accent2})` }} />
-                {h.name}
-              </span>
-            ))}
-          </div>
+          ) : (
+            <div className={`relative z-[5] h-full min-h-[26rem] w-full transition-opacity duration-700 sm:min-h-[32rem] lg:min-h-[38rem] ${hostReady ? 'opacity-100' : 'opacity-0'}`}>
+              <LiveHost onStateChange={(s) => setHostReady(s === 'ready')} />
+            </div>
+          )}
+
           {/* Scroll cue */}
-          <div className="absolute bottom-0 left-1/2 z-30 -translate-x-1/2 flex flex-col items-center gap-1 text-[0.62rem] font-bold uppercase tracking-[0.18em] text-foreground-subtle">
+          <div aria-hidden className="pointer-events-none absolute bottom-1 left-1/2 z-20 hidden -translate-x-1/2 flex-col items-center gap-1 text-[0.62rem] font-bold uppercase tracking-[0.18em] text-foreground-subtle lg:flex">
             Scroll
             <ArrowDown className="size-3.5 animate-bounce" />
           </div>
         </div>
       </div>
 
-      {/* Mobile hero visual: compact Belle strip so phones get the host too */}
-      <div className="pointer-events-none absolute -right-6 bottom-0 z-0 h-[260px] w-[200px] opacity-80 lg:hidden" aria-hidden>
-        <img src="/assets/girls/belle.webp" alt="" className="size-full object-contain object-bottom drop-shadow-[0_10px_30px_rgba(0,0,0,0.6)]" />
-      </div>
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-primary/40 to-transparent" aria-hidden />
+      <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-primary/40 to-transparent" />
     </section>
   );
 }

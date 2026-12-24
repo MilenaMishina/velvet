@@ -1,0 +1,17 @@
+{
+  "_doc": "Showcase deck for the 'Image showcase' landing mode (admin → Settings → Landing page). Add or swap images here — files live in public/showcase/. 10–15 portrait images look best.",
+  "images": [
+    { "src": "/showcase/s01.webp" },
+    { "src": "/showcase/s02.webp" },
+    { "src": "/showcase/s03.webp" },
+    { "src": "/showcase/s04.webp" },
+    { "src": "/showcase/s05.webp" },
+    { "src": "/showcase/s06.webp" },
+    { "src": "/showcase/s07.webp" },
+    { "src": "/showcase/s08.webp" },
+    { "src": "/showcase/s09.webp" },
+    { "src": "/showcase/s10.webp" },
+    { "src": "/showcase/s11.webp" },
+    { "src": "/showcase/s12.webp" }
+  ]
+}

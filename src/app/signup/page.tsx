@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Flame } from 'lucide-react';
 
+import { AuthScene } from '@/components/layout/HostPeek';
+
 function SignupForm() {
   const router = useRouter();
   const sp = useSearchParams();
@@ -28,11 +30,11 @@ function SignupForm() {
   };
 
   return (
-    <div className="mx-auto flex min-h-[70vh] max-w-md flex-col justify-center px-4 py-14">
-      <div className="panel rounded-card p-7">
+    <AuthScene host="girl1" line="New here? Let’s make it official.">
+      <div className="panel relative w-full max-w-[27rem] rounded-card p-7 shadow-lifted sm:p-8">
         <span className="signal-gradient grid size-11 place-items-center rounded-control shadow-glow"><Flame className="size-5 text-primary-foreground" aria-hidden /></span>
-        <h1 className="mt-4 font-display text-3xl font-extrabold tracking-[-0.03em]">Join Velvet</h1>
-        <p className="mt-1 text-sm text-foreground-muted">Free account — like posts, follow what’s trending.</p>
+        <h1 className="mt-4 font-display text-[2.1rem] font-extrabold leading-[1] tracking-[-0.04em]">Join Velvet</h1>
+        <p className="mt-1.5 text-sm text-foreground-muted">Free account — like posts, follow what’s trending.</p>
         <form onSubmit={submit} className="mt-6 space-y-4">
           <label className="block"><span className="text-xs font-bold text-foreground-muted">Display name</span>
             <input value={name} onChange={(e) => setName(e.target.value)} className="mt-1.5 w-full rounded-control border border-line bg-surface-sunken px-3.5 py-2.5 text-sm outline-none focus:border-primary/70" placeholder="Your name" autoComplete="nickname" />
@@ -48,7 +50,7 @@ function SignupForm() {
         </form>
         <p className="mt-5 text-center text-sm text-foreground-muted">Already a member? <Link href={`/login?next=${encodeURIComponent(next)}`} className="font-semibold text-primary hover:underline">Sign in</Link></p>
       </div>
-    </div>
+    </AuthScene>
   );
 }
 

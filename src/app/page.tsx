@@ -9,6 +9,7 @@ import { Reveal } from '@/components/Reveal';
 import { SiteCard } from '@/components/SiteCard';
 import { formatCompactNumber } from '@/lib/format';
 import { getHomeData, listGallery } from '@/lib/queries';
+import { getSettings } from '@/lib/db';
 
 export const metadata: Metadata = {
   title: 'Velvet — every house, one index',
@@ -19,6 +20,8 @@ export const dynamic = 'force-dynamic';
 
 export default async function HomePage() {
   const [data, galleryAll] = await Promise.all([getHomeData(), listGallery(true)]);
+  let landingMode: 'live3d' | 'showcase' = 'live3d';
+  try { landingMode = (await getSettings()).landing_mode === 'showcase' ? 'showcase' : 'live3d'; } catch { /* default */ }
   const gallery = galleryAll.slice(0, 4);
   const trending = data.trending.slice(0, 10);
   const houses = data.sites.filter((s) => s.enabled);
@@ -31,6 +34,7 @@ export default async function HomePage() {
         stats={data.stats}
         houses={houses.map((h) => ({ id: h.id, name: h.name, accent: h.accent, accent2: h.accent2 }))}
         featured={featured}
+        landingMode={landingMode}
       />
 
       <div className="mx-auto max-w-[1720px] px-4 sm:px-6 lg:px-8">

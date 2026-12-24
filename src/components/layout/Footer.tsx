@@ -1,6 +1,7 @@
 import Link from 'next/link';
 
 import { BrandLogo } from '@/components/layout/BrandLogo';
+import { HostFooterBand } from '@/components/layout/HostPeek';
 
 export function Footer() {
   return (
@@ -33,6 +34,7 @@ export function Footer() {
           </ul>
         </div>
       </div>
+      <HostFooterBand />
     </footer>
   );
 }

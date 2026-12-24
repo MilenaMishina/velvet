@@ -12,6 +12,7 @@ const ALLOWED = new Set([
   'maintenance_mode', 'maintenance_message',
   'theme_bg_type', 'theme_bg_url', 'theme_bg_poster', 'theme_bg_shader', 'theme_bg_dim',
   'chat_enabled', 'chat_name', 'chat_persona', 'chat_greeting', 'chat_system_prompt',
+  'landing_mode',
 ]);
 
 export async function GET() {

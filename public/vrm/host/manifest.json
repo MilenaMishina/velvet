@@ -1,0 +1,31 @@
+{
+  "default": "victoria",
+  "hosts": [
+    {
+      "id": "victoria",
+      "name": "Belle",
+      "file": "/vrm/host/victoria.vrm",
+      "title": "Victoria Rubin",
+      "source": "VRoid Project (pixiv Inc.) — official VRoid Studio sample, VRM 0.x",
+      "license": "CC0-1.0 (VRoid Project sample-model FAQ; embedded meta: Everyone / Allow / Allow)",
+      "credit": "VRoid Project (pixiv Inc.)",
+      "notes": "Long white-blonde hair, flowing white/pink gown, tall curvy adult build. Glamour-sculpted at runtime for an hourglass silhouette."
+    },
+    {
+      "id": "vita",
+      "name": "Vita",
+      "file": "/vrm/host/vita.vrm",
+      "title": "Vita",
+      "source": "VRoid Project (pixiv Inc.) — official VRoid Studio sample, VRM 0.x",
+      "license": "CC0-1.0 (VRoid Project sample-model FAQ; embedded meta: Everyone / Allow / Allow)",
+      "credit": "VRoid Project (pixiv Inc.)",
+      "notes": "Silver-white hair, blue-white dress. Alternate host — swap via ?host=vita on the home page."
+    }
+  ],
+  "motion": {
+    "pack": "/vrm/clips/annie-blender/",
+    "license": "CC0-1.0 — open-annie hand-keyed motion pack (github.com/rehan-remade/open-annie)",
+    "clips": 63
+  },
+  "engine": "three@0.186.1 + @pixiv/three-vrm@3.6.1 (MIT); open-annie core runtime (Apache-2.0), see src/components/live-host/engine/OPEN-ANNIE-LICENSE.txt"
+}

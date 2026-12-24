@@ -214,18 +214,16 @@
   .parallax-layer { transform: none !important; }
 }
 
-/* Theme background stage: fixed video/photo behind the scrolling content. */
-.bg-stage { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
-.bg-stage video, .bg-stage img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.bg-stage::after { content: ''; position: absolute; inset: 0; }
+/* Theme background stage: fixed video/photo behind the scrolling content.
+   It fully replaces the default aurora: one opaque layer at z-index -1, edge to edge. */
+.bg-stage { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; background: #07040c; }
+.bg-stage .bg-media { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; will-change: opacity; }
 
-/* Melting shader looks via layered gradients + filters (no WebGL needed for the backdrop). */
-.shader-aurora { filter: saturate(1.25) contrast(1.05); }
-.shader-aurora::after { background: radial-gradient(60% 50% at 20% 20%, hsl(330 100% 60% / 0.30), transparent 65%), radial-gradient(55% 50% at 85% 30%, hsl(275 100% 62% / 0.28), transparent 62%), linear-gradient(to bottom, hsl(270 45% 3% / 0.25), hsl(270 45% 3% / 0.72)); mix-blend-mode: screen, screen, normal; }
-.shader-noir { filter: grayscale(0.55) contrast(1.12) brightness(0.8); }
-.shader-noir::after { background: linear-gradient(to bottom, hsl(0 0% 0% / 0.55), hsl(0 0% 0% / 0.86)); }
-.shader-ember { filter: saturate(1.3) contrast(1.06) hue-rotate(-10deg); }
-.shader-ember::after { background: radial-gradient(70% 60% at 50% 100%, hsl(24 100% 55% / 0.35), transparent 70%), linear-gradient(to bottom, hsl(20 40% 3% / 0.55), hsl(20 40% 3% / 0.82)); }
+/* Shader looks: a film-look filter on the media layer only (the scrim + vignette stay neutral). */
+.shader-aurora .bg-media { filter: saturate(1.18) contrast(1.05); }
+.shader-noir .bg-media { filter: grayscale(0.6) contrast(1.12) brightness(0.86); }
+.shader-ember .bg-media { filter: saturate(1.25) contrast(1.06) hue-rotate(-10deg); }
+.shader-none .bg-media { filter: none; }
 
 /* Shimmer text used on rotating taglines. */
 .shimmer { background: linear-gradient(110deg, hsl(var(--fg) / 0.55) 30%, hsl(var(--fg)) 50%, hsl(var(--fg) / 0.55) 70%); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: shimmerX 4.5s linear infinite; }
@@ -246,7 +244,7 @@
   0% { transform: scale(1) translate3d(0, 0, 0); filter: hue-rotate(0deg); }
   100% { transform: scale(1.08) translate3d(-1.5%, 1%, 0); filter: hue-rotate(-14deg); }
 }
-.hero-blob { position: absolute; border-radius: 40% 60% 55% 45% / 50% 45% 55% 50%; filter: blur(46px); opacity: 0.55; mix-blend-mode: screen; }
+.hero-blob { position: absolute; border-radius: 40% 60% 55% 45% / 50% 45% 55% 50%; filter: blur(56px); opacity: 0.42; mix-blend-mode: screen; }
 .hero-blob-a { width: 34rem; height: 34rem; right: 18%; top: -10%; background: radial-gradient(circle at 35% 35%, hsl(345 96% 60%), hsl(300 80% 40%) 60%, transparent 72%); animation: blobMorph 16s ease-in-out infinite alternate; }
 .hero-blob-b { width: 26rem; height: 26rem; right: -4%; bottom: -14%; background: radial-gradient(circle at 50% 50%, hsl(270 92% 64%), hsl(230 80% 46%) 60%, transparent 72%); animation: blobMorph 20s ease-in-out infinite alternate-reverse; }
 .hero-blob-c { width: 22rem; height: 22rem; left: -6%; bottom: -12%; background: radial-gradient(circle at 50% 50%, hsl(24 96% 58%), hsl(345 90% 50%) 60%, transparent 72%); animation: blobMorph 24s ease-in-out infinite alternate; }
@@ -289,4 +287,302 @@
   35% { transform: translateX(-50%) scale(1.06) rotate(-2deg); }
   70% { transform: translateX(-50%) scale(0.98) rotate(1.5deg); }
   100% { transform: translateX(-50%) scale(1); }
+}
+
+/* ── Showcase deck (Image showcase landing mode) ─────────────────────────────
+ * A kinetic photo stack: each card crashes in from an angle, holds, then tears
+ * into 8 angled paper strips that fly off while the next card smashes in.
+ * The deck sits in the hero's right column (replaces the 3D host when
+ * admin → Settings → Landing page = "Image showcase").                          */
+.showcase-deck {
+  position: relative; display: flex; align-items: center; justify-content: center;
+  width: 100%; height: 100%; min-height: 26rem; isolation: isolate; overflow: hidden;
+  user-select: none; -webkit-user-select: none;
+}
+.showcase-halo {
+  position: absolute; inset: 8% 6%; border-radius: 999px;
+  background: radial-gradient(closest-side, hsl(345 94% 58% / 0.30), hsl(278 88% 60% / 0.16) 48%, transparent 72%);
+  filter: blur(46px); z-index: 0;
+  animation: showcaseBreathe 7s ease-in-out infinite;
+}
+@keyframes showcaseBreathe { 0%,100% { transform: scale(1); opacity: 0.85; } 50% { transform: scale(1.08); opacity: 1; } }
+.showcase-ring {
+  position: absolute; border-radius: 50%; border: 1px solid hsl(345 94% 62% / 0.35); z-index: 0; pointer-events: none;
+}
+.showcase-ring-a { width: min(72vh, 34rem); height: min(72vh, 34rem); animation: spinSlow 46s linear infinite; border-style: dashed; }
+.showcase-ring-b { width: min(54vh, 26rem); height: min(54vh, 26rem); border-color: hsl(278 88% 68% / 0.28); animation: spinSlow 32s linear infinite reverse; }
+
+.showcase-stack {
+  position: relative; z-index: 2; width: min(74%, 21.5rem); height: min(86%, 31rem);
+  perspective: 1400px; transform-style: preserve-3d;
+}
+
+/* One card */
+.showcase-card {
+  position: absolute; inset: 0; border-radius: 1.15rem; overflow: hidden;
+  background-color: hsl(268 30% 8%);
+  box-shadow: 0 34px 80px -26px hsl(270 70% 1% / 0.95), 0 0 0 1px hsl(345 94% 62% / 0.28), 0 0 60px -18px hsl(345 94% 58% / 0.5);
+  transform-origin: 50% 60%; will-change: transform, opacity, filter;
+  background-image: var(--src); background-size: cover; background-position: center;
+}
+.showcase-card-inner { position: absolute; inset: 0; background-image: var(--src); background-size: cover; background-position: center; }
+.showcase-card-gloss {
+  position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(118deg, hsl(0 0% 100% / 0.16) 0%, transparent 28%, transparent 68%, hsl(345 94% 70% / 0.14) 100%);
+  mix-blend-mode: screen;
+}
+.showcase-card-vignette { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(120% 90% at 50% 42%, transparent 55%, hsl(268 45% 3% / 0.6) 100%); }
+
+/* ── Crash-in: slams in from an angle with overshoot, lands, settles ───────── */
+.showcase-card.is-crash { animation: cardCrash 700ms cubic-bezier(0.18, 0.9, 0.24, 1) both; }
+.showcase-card.is-crash[data-settled='1'] { animation: cardSettle 5.5s ease-in-out both; }
+@keyframes cardCrash {
+  0%   { opacity: 0; transform: translate3d(var(--crash-x, 46%), var(--crash-y, -34%), 0) rotate(calc(var(--angle) * 2.6 + var(--crash-r, 18deg))) scale(1.32); filter: blur(10px) brightness(1.5); }
+  55%  { opacity: 1; transform: translate3d(0, 0, 0) rotate(calc(var(--angle) * 0.55)) scale(0.965); filter: blur(0) brightness(1.07); }
+  78%  { transform: translate3d(0, 0, 0) rotate(calc(var(--angle) * 1.08)) scale(1.012); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) rotate(var(--angle)) scale(1); filter: blur(0) brightness(1); }
+}
+@keyframes cardSettle {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(var(--angle)) scale(1); }
+  50%      { transform: translate3d(0, -0.5%, 0) rotate(calc(var(--angle) + 0.6deg)) scale(1.015); }
+}
+
+/* Direction variants: crash comes from the opposite side of the shred direction */
+.showcase-card.dir-diagRight.is-crash { --crash-x: -52%; --crash-y: -30%; --crash-r: -16deg; }
+.showcase-card.dir-diagLeft.is-crash  { --crash-x: 52%;  --crash-y: -30%; --crash-r: 16deg; }
+.showcase-card.dir-right.is-crash     { --crash-x: -56%; --crash-y: 0;    --crash-r: -12deg; }
+.showcase-card.dir-left.is-crash      { --crash-x: 56%;  --crash-y: 0;    --crash-r: 12deg; }
+.showcase-card.dir-upRight.is-crash   { --crash-x: -44%; --crash-y: 40%;  --crash-r: -14deg; }
+.showcase-card.dir-downRight.is-crash { --crash-x: -44%; --crash-y: -44%; --crash-r: -14deg; }
+.showcase-card.dir-upLeft.is-crash    { --crash-x: 44%;  --crash-y: 40%;  --crash-r: 14deg; }
+.showcase-card.dir-downLeft.is-crash  { --crash-x: 44%;  --crash-y: -44%; --crash-r: 14deg; }
+
+/* ── Shred: the card becomes 8 angled strips that rip off and fall ─────────── */
+.showcase-card.is-shred {
+  overflow: visible; background: none; box-shadow: none; animation: none;
+  transform: translate3d(0, 0, 0) rotate(var(--angle));
+}
+.showcase-strip {
+  position: absolute; left: -2%; width: 104%; overflow: hidden;
+  background-image: var(--src);
+  background-size: 100% calc(100% * var(--n) * 1.0);
+  background-position: 50% calc(var(--p) * 100%);
+  box-shadow: 0 6px 16px hsl(270 70% 1% / 0.55);
+  will-change: transform, opacity;
+  animation: stripRip 950ms cubic-bezier(0.36, 0, 0.3, 1) both;
+  animation-delay: calc(var(--i) * 34ms);
+}
+/* Slight gaps + skewing so it reads as torn paper, not a clean guillotine */
+.showcase-strip:nth-child(odd) { clip-path: polygon(0 0, 100% 1.5%, 100% 100%, 0 96%); }
+.showcase-strip:nth-child(even) { clip-path: polygon(0 1.5%, 100% 0, 100% 96%, 0 100%); }
+
+@keyframes stripRip {
+  0%   { opacity: 1; transform: translate3d(0, 0, 0) rotate(0deg) scale(1); }
+  18%  { opacity: 1; transform: translate3d(var(--rip-x1, 2%), var(--rip-y1, -1.5%), 0) rotate(var(--rip-r1, 1.2deg)) scale(1.02); }
+  100% { opacity: 0; transform: translate3d(var(--rip-x, -58%), var(--rip-y, -26%), 0) rotate(var(--rip-r, -26deg)) scale(0.9); filter: blur(2px); }
+}
+/* Shred flight direction (mirrors the card dir) */
+.dir-diagRight .showcase-strip { --rip-x: -64%; --rip-y: -34%; --rip-r: -30deg; --rip-x1: -5%; --rip-y1: -2%; --rip-r1: -2deg; }
+.dir-diagLeft .showcase-strip  { --rip-x: 64%;  --rip-y: -34%; --rip-r: 30deg;  --rip-x1: 5%;  --rip-y1: -2%; --rip-r1: 2deg; }
+.dir-right .showcase-strip     { --rip-x: -72%; --rip-y: -4%;  --rip-r: -22deg; --rip-x1: -6%; --rip-y1: -1%; --rip-r1: -1.5deg; }
+.dir-left .showcase-strip      { --rip-x: 72%;  --rip-y: -4%;  --rip-r: 22deg;  --rip-x1: 6%;  --rip-y1: -1%; --rip-r1: 1.5deg; }
+.dir-upRight .showcase-strip   { --rip-x: -50%; --rip-y: 44%;  --rip-r: -24deg; --rip-x1: -4%; --rip-y1: 3%;  --rip-r1: -2deg; }
+.dir-downRight .showcase-strip { --rip-x: -50%; --rip-y: -50%; --rip-r: -24deg; --rip-x1: -4%; --rip-y1: -4%; --rip-r1: -2deg; }
+.dir-upLeft .showcase-strip    { --rip-x: 50%;  --rip-y: 44%;  --rip-r: 24deg;  --rip-x1: 4%;  --rip-y1: 3%;  --rip-r1: 2deg; }
+.dir-downLeft .showcase-strip  { --rip-x: 50%;  --rip-y: -50%; --rip-r: 24deg;  --rip-x1: 4%;  --rip-y1: -4%; --rip-r1: 2deg; }
+
+/* ── UI: counter, prev/next, pips ─────────────────────────────────────────── */
+.showcase-ui {
+  position: absolute; z-index: 6; right: 4%; bottom: 6%; left: 4%;
+  display: flex; align-items: center; justify-content: space-between; pointer-events: none;
+}
+.showcase-count {
+  display: inline-flex; align-items: baseline; gap: 0.3rem; padding: 0.35rem 0.8rem;
+  border-radius: 999px; border: 1px solid hsl(var(--line-strong) / 0.8);
+  background: hsl(var(--surface) / 0.7); backdrop-filter: blur(10px);
+  font-family: var(--font-display), sans-serif; font-weight: 800; font-variant-numeric: tabular-nums;
+}
+.showcase-count-now { font-size: 1.05rem; color: hsl(var(--fg)); }
+.showcase-count-sep { color: hsl(var(--fg-subtle)); }
+.showcase-count-total { font-size: 0.78rem; color: hsl(var(--fg-muted)); }
+.showcase-btns { display: flex; gap: 0.4rem; pointer-events: auto; }
+.showcase-btn {
+  display: grid; place-items: center; width: 2.2rem; height: 2.2rem; border-radius: 999px;
+  border: 1px solid hsl(var(--line-strong) / 0.8); background: hsl(var(--surface) / 0.72); color: hsl(var(--fg-muted));
+  font-size: 1.15rem; line-height: 1; cursor: pointer; backdrop-filter: blur(10px);
+  transition: color 160ms, border-color 160ms, transform 160ms, background 160ms;
+}
+.showcase-btn:hover { color: hsl(var(--primary)); border-color: hsl(var(--primary) / 0.7); transform: translateY(-1px); }
+.showcase-pips {
+  position: absolute; z-index: 6; left: 50%; bottom: 2.2%; transform: translateX(-50%);
+  display: flex; gap: 0.32rem;
+}
+.showcase-pip { width: 0.32rem; height: 0.32rem; border-radius: 99px; background: hsl(var(--fg) / 0.22); transition: all 300ms; }
+.showcase-pip.is-on { width: 1.15rem; background: hsl(var(--primary)); box-shadow: 0 0 12px hsl(var(--primary) / 0.7); }
+
+@media (max-width: 640px) {
+  .showcase-stack { width: min(78%, 18rem); height: min(76%, 23rem); }
+  .showcase-deck { min-height: 24rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .showcase-card.is-crash { animation: none; transform: rotate(var(--angle)); }
+  .showcase-card.is-shred { display: none; }
+  .showcase-strip { animation: none; opacity: 0; }
+  .showcase-halo, .showcase-ring { animation: none; }
+}
+
+/* ── AuthScene + HostFooterBand — one Velvet host, staged like a poster ───────
+ * The auth pages (login / signup / admin login) are a split stage: the form on
+ * the left, ONE full-height host on the right on a colour spotlight with a
+ * silhouette rim glow, a glint sweep, floor glow and drifting embers.
+ * --a / --b are "R G B" accents set inline per host; --mx / --my are pointer
+ * parallax (-1..1) written by AuthScene.                                      */
+.auth-scene { min-height: calc(100vh - 4rem); background: hsl(var(--bg)); }
+
+.auth-ambient { position: absolute; inset: 0; z-index: 0; }
+.auth-grid {
+  position: absolute; inset: 0;
+  background-image: linear-gradient(hsl(var(--fg) / 0.045) 1px, transparent 1px), linear-gradient(90deg, hsl(var(--fg) / 0.045) 1px, transparent 1px);
+  background-size: 64px 64px;
+  -webkit-mask-image: radial-gradient(70% 65% at 74% 45%, #000 0%, transparent 78%);
+  mask-image: radial-gradient(70% 65% at 74% 45%, #000 0%, transparent 78%);
+}
+.auth-spot {
+  position: absolute; right: 2%; top: 50%; width: 72vw; height: 96vh; transform: translateY(-50%);
+  background: radial-gradient(closest-side, rgb(var(--a) / 0.30), rgb(var(--b) / 0.13) 46%, transparent 74%);
+  filter: blur(28px);
+}
+
+/* The host figure. Inline aspect-ratio + height give the exact width of the art. */
+.auth-stage {
+  position: absolute; z-index: 1; bottom: 0;
+  /* anchored to the content container's right edge on ultrawide, viewport edge otherwise */
+  right: max(2.5vw, calc((100vw - 1560px) / 2 - 2rem));
+  height: min(100%, 54rem); max-width: 60vw;
+  transform: translate3d(calc(var(--mx, 0) * -12px), calc(var(--my, 0) * -7px), 0);
+  transition: transform 700ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+.auth-stage-inner { position: relative; width: 100%; height: 100%; }
+.auth-aura {
+  position: absolute; left: 50%; top: 46%; width: 118%; aspect-ratio: 1; transform: translate(-50%, -50%);
+  border-radius: 50%; z-index: 0; pointer-events: none;
+  background: radial-gradient(closest-side, rgb(var(--a) / 0.62), rgb(var(--b) / 0.26) 46%, transparent 72%);
+  filter: blur(52px);
+  animation: authAura 6.5s ease-in-out infinite;
+}
+.auth-floor {
+  position: absolute; bottom: 0.5%; left: 50%; width: 64%; height: 5%; transform: translateX(-50%);
+  border-radius: 999px; z-index: 1; pointer-events: none;
+  background: radial-gradient(closest-side, rgb(var(--a) / 0.7), rgb(var(--a) / 0.22) 55%, transparent 80%);
+  filter: blur(14px);
+}
+.auth-ember {
+  position: absolute; bottom: 6%; border-radius: 999px; z-index: 2; pointer-events: none;
+  background: rgb(var(--b)); box-shadow: 0 0 10px rgb(var(--a) / 0.9);
+  opacity: 0; animation: authEmber var(--ed, 8s) linear infinite; animation-delay: var(--edl, 0s);
+}
+.auth-ember:nth-child(odd) { --drift: -22px; }
+.auth-ember:nth-child(even) { --drift: 26px; }
+
+.auth-host {
+  position: relative; z-index: 3; width: 100%; height: 100%; display: block;
+  object-fit: contain; object-position: bottom center;
+  filter: drop-shadow(0 32px 60px rgb(0 0 0 / 0.62));
+  transform-origin: 50% 100%;
+  animation: authFloat 7.5s ease-in-out infinite;
+  will-change: transform;
+}
+/* Coloured silhouette behind her = rim light around her edges. */
+.auth-rim {
+  position: absolute; inset: 0; z-index: 2; pointer-events: none;
+  background: linear-gradient(100deg, rgb(var(--a)) 0%, rgb(var(--b)) 100%);
+  -webkit-mask-size: contain; mask-size: contain;
+  -webkit-mask-position: bottom center; mask-position: bottom center;
+  -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
+  filter: blur(22px); opacity: 0.5;
+  animation: authRim 6.5s ease-in-out infinite;
+}
+/* White glint that sweeps across her silhouette. */
+.auth-glint {
+  position: absolute; inset: 0; z-index: 4; pointer-events: none;
+  background: linear-gradient(112deg, transparent 38%, rgba(255, 255, 255, 0.55) 48%, rgba(255, 220, 235, 0.28) 54%, transparent 62%);
+  background-size: 280% 100%; background-repeat: no-repeat;
+  -webkit-mask-size: contain; mask-size: contain;
+  -webkit-mask-position: bottom center; mask-position: bottom center;
+  -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
+  mix-blend-mode: screen; opacity: 0;
+  animation: authGlint 8s ease-in-out infinite;
+}
+
+.auth-chip {
+  position: absolute; z-index: 6; top: 12%; left: -12%; max-width: 15rem;
+  display: flex; align-items: flex-start; gap: 0.45rem;
+  padding: 0.55rem 0.9rem; border-radius: 1rem 1rem 1rem 0.3rem;
+  border: 1px solid rgb(255 255 255 / 0.14); background: rgb(10 6 14 / 0.74);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  font-size: 0.78rem; font-weight: 700; line-height: 1.35; color: #fff;
+  box-shadow: 0 20px 50px -20px rgb(0 0 0 / 0.9);
+  animation: authChip 7.5s ease-in-out infinite;
+}
+.auth-chip > span:first-child { margin-top: 0.36rem; }
+
+/* Readability scrim: solid on the form side, clear before she appears. */
+.auth-scrim {
+  position: absolute; inset: 0; z-index: 2;
+  background: linear-gradient(90deg, hsl(var(--bg)) 0%, hsl(var(--bg) / 0.97) 28%, hsl(var(--bg) / 0.66) 43%, hsl(var(--bg) / 0.16) 54%, transparent 64%);
+}
+
+@keyframes authFloat {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg) scale(1); }
+  30%      { transform: translate3d(-0.5%, -0.9%, 0) rotate(-0.8deg) scale(1.01); }
+  65%      { transform: translate3d(0.4%, -0.4%, 0) rotate(0.7deg) scale(1.006); }
+}
+@keyframes authAura {
+  0%, 100% { opacity: 0.8; transform: translate(-50%, -50%) scale(1); }
+  50%      { opacity: 1; transform: translate(-50%, -50%) scale(1.08); }
+}
+@keyframes authRim { 0%, 100% { opacity: 0.36; } 50% { opacity: 0.62; } }
+@keyframes authGlint {
+  0%, 54% { background-position: 180% 0; opacity: 0; }
+  61%     { opacity: 0.85; }
+  86%     { background-position: -80% 0; opacity: 0; }
+  100%    { background-position: -80% 0; opacity: 0; }
+}
+@keyframes authChip {
+  0%, 100% { transform: translateY(0) rotate(-1deg); }
+  50%      { transform: translateY(-5px) rotate(1deg); }
+}
+@keyframes authEmber {
+  0%   { transform: translate3d(0, 0, 0) scale(0.5); opacity: 0; }
+  12%  { opacity: var(--eo, 0.6); }
+  70%  { opacity: var(--eo, 0.6); }
+  100% { transform: translate3d(var(--drift, 18px), -64vh, 0) scale(1); opacity: 0; }
+}
+
+/* Footer band — one host rising from the bottom edge beside a closing CTA. */
+.footer-host { animation: authFloat 8.5s ease-in-out infinite; will-change: transform; transform-origin: 50% 100%; }
+.auth-aura-soft { top: 58%; width: 90%; filter: blur(40px); opacity: 0.85; }
+/* Mobile: the host is a backdrop behind the copy, feathered on its left edge so text stays legible. */
+@media (max-width: 639px) {
+  .footer-host-wrap { opacity: 0.5; }
+  .footer-host-wrap::after { content: ''; position: absolute; inset: 0; z-index: 5; background: linear-gradient(90deg, hsl(var(--bg)) 0%, hsl(var(--bg) / 0.55) 35%, transparent 70%); }
+}
+
+@media (max-width: 1099px) {
+  .auth-scene { min-height: calc(100vh - 4rem); }
+  .auth-stage { height: min(74%, 34rem); right: -14%; max-width: 80vw; opacity: 0.9; }
+  .auth-chip { display: none; }
+  .auth-scrim {
+    background: linear-gradient(180deg, hsl(var(--bg) / 0.62) 0%, hsl(var(--bg) / 0.84) 45%, hsl(var(--bg) / 0.92) 100%);
+  }
+  .auth-spot { right: -20%; top: 56%; width: 120vw; height: 70vh; }
+}
+@media (max-width: 640px) {
+  .auth-stage { height: min(60%, 24rem); right: -24%; opacity: 0.72; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .auth-host, .auth-aura, .auth-rim, .auth-glint, .auth-chip, .auth-ember, .footer-host { animation: none !important; }
+  .auth-glint, .auth-ember { display: none; }
+  .auth-stage { transition: none; transform: none; }
 }
