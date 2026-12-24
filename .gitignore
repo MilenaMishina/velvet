@@ -54,3 +54,6 @@ adsterra*.txt
 /.env.local
 /data/
 /.tmp/
+
+# handoff credentials — never commit
+/CREDENTIALS.local.md
