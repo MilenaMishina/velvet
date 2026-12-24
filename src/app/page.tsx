@@ -1,265 +1,174 @@
-import { ArrowUpRight, Flame, Pin, Sparkles, TrendingUp } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { ArrowUpRight, Flame, Radio, Sparkles, TrendingUp } from 'lucide-react';
 
-import { AdLeadStrip, AdSlot } from '@/components/ads/ad-slot';
-import { AdNative } from '@/components/ads/ad-native';
-import { EmptyState } from '@/components/feedback/empty-state';
-import { SectionHeading } from '@/components/layout/page-header';
-import { RecentlyViewed } from '@/components/tube/recently-viewed';
-import { TubeFeed } from '@/components/tube/tube-feed';
-import { TubeGrid } from '@/components/tube/tube-grid';
-import { TubeThumbnail } from '@/components/tube/tube-thumbnail';
-import { formatCompactNumber, formatRelativeTime } from '@/lib/format';
-import { publicEnv } from '@/lib/env';
-import { routes } from '@/lib/routes';
-import { listPinnedVideos, listSourcesWithCounts, listVideos, tubeStats } from '@/lib/tube/db';
-import { HOME_PIN_LIMIT } from '@/lib/tube/models';
+import { PostCard } from '@/components/PostCard';
+import { PostFeed } from '@/components/PostFeed';
+import { SiteCard } from '@/components/SiteCard';
+import { formatCompactNumber } from '@/lib/format';
+import { getHomeData, listGallery } from '@/lib/queries';
 
 export const metadata: Metadata = {
-  title: 'Browse',
-  description:
-    'Thousands of adult videos from the sites we index, newest first, played from each publisher’s own player.',
+  title: 'Velvet — every house, one index',
+  description: 'Browse the adult video houses Velvet indexes — DesiHub, DesiBabe and more, newest first.',
 };
 
-/**
- * The catalogue is local database state that changes on every sync, so this page
- * must never be prerendered — that would also create the SQLite file at build time.
- */
 export const dynamic = 'force-dynamic';
 
-const PAGE_SIZE = 18;
-const TRENDING_LIMIT = 8;
-
-/**
- * Home.
- *
- * A cinematic hero (the top pin, full-bleed, title over the poster) beside a
- * ranked "most watched" column, then two dense shelves and the endless wall.
- * Nothing explains the site — the artwork does that. Every block is content.
- */
-export default function HomePage() {
-  const pinned = listPinnedVideos(HOME_PIN_LIMIT);
-  // The shelf is live velocity — views per day since release, computed on every
-  // read — so what is "hot" moves as soon as anyone watches anything. A static
-  // all-time rank would keep the same three videos pinned to the front page for
-  // weeks, which is the opposite of a trending shelf.
-  const trending = listVideos({ sort: 'trending', page: 1, perPage: TRENDING_LIMIT }).items;
-  const result = listVideos({ sort: 'newest', page: 1, perPage: PAGE_SIZE, excludePinned: true });
-  const stats = tubeStats();
-  const sources = listSourcesWithCounts().filter((source) => source.count > 0);
-
-  const hero = pinned[0] ?? trending[0] ?? null;
-  const ranked = trending.filter((video) => video.id !== hero?.id).slice(0, 4);
-  const trendingShelf = trending.slice(0, 10);
+export default async function HomePage() {
+  const data = await getHomeData();
+  const gallery = (await listGallery(true)).slice(0, 4);
+  const trending = data.trending.slice(0, 10);
+  const houses = data.sites.filter((s) => s.enabled);
 
   return (
-    <div className="space-y-10">
-      {/* ── Filter rail: sources, stickily under the nav. ────────────────────── */}
-      <nav
-        aria-label="Sites we index"
-        className="nav-surface sticky top-16 z-30 -mx-4 overflow-x-auto px-4 py-2.5 no-scrollbar sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8"
-      >
-        <ul className="flex w-max items-center gap-2">
-          <li>
-            <Link href={routes.tube.index} className="chip chip-active !py-1.5">
-              <Sparkles className="size-3" aria-hidden />
-              All sites
-            </Link>
-          </li>
-          {sources.map((source) => (
-            <li key={source.id}>
-              <Link href={routes.tube.filtered({ source: source.id })} className="chip !py-1.5">
-                {source.name}
-                <span className="tabular-nums text-2xs opacity-60">{formatCompactNumber(source.count)}</span>
-              </Link>
-            </li>
-          ))}
-          <li>
-            <Link href="/random" prefetch={false} className="chip !py-1.5 !text-primary">
-              🎲 Surprise me
-            </Link>
-          </li>
-        </ul>
-      </nav>
+    <div className="mx-auto max-w-[1720px] px-4 sm:px-6 lg:px-8">
+      {/* ── Statement band ─────────────────────────────────────────────────── */}
+      <section aria-labelledby="hero-heading" className="relative overflow-hidden pb-8 pt-10 sm:pt-14">
+        <div className="max-w-3xl">
+          <p className="inline-flex items-center gap-2 rounded-pill border border-line bg-surface/70 px-3 py-1 text-xs font-semibold text-foreground-muted">
+            <span className="signal-gradient size-1.5 rounded-full" aria-hidden />
+            {formatCompactNumber(data.stats.posts)} posts · {formatCompactNumber(data.stats.videos)} videos · {data.stats.sites} houses
+          </p>
+          <h1 id="hero-heading" className="mt-5 font-display text-[2.4rem] font-extrabold leading-[0.98] tracking-[-0.045em] sm:text-6xl lg:text-7xl">
+            The after-hours index
+            <span className="block text-foreground-muted">of the houses you follow.</span>
+          </h1>
+          <p className="mt-5 max-w-xl text-[0.95rem] leading-relaxed text-foreground-muted sm:text-base">
+            Pick a house to browse its full catalogue, or scroll the wall of fresh uploads from every site.
+            {data.stats.today > 0 ? ` ${formatCompactNumber(data.stats.today)} new posts landed in the last 24 hours.` : ''}
+          </p>
+        </div>
+      </section>
 
-      {/* ── Hero band: the cover story + what everyone is watching. ──────────── */}
-      {hero ? (
-        <section aria-labelledby="featured-heading" className="grid gap-3 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
-          <h2 id="featured-heading" className="sr-only">
-            Featured
-          </h2>
-
-          <Link
-            href={routes.tube.watch(hero.id)}
-            className="group/card relative block overflow-hidden rounded-xl focus-visible:outline-none"
-          >
-            <TubeThumbnail
-              src={hero.thumbnailUrl}
-              title={hero.title}
-              durationSeconds={hero.durationSeconds}
-              hoverSrc={hero.embedType === 'video' && hero.embedUrl ? hero.embedUrl : null}
-              sourceName={hero.sourceName}
-              uniform
-              feature
-              priority
-              sizes="(min-width: 1024px) 62vw, 100vw"
-            />
-            {/* Title plate over the poster's lower half. */}
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black via-black/60 to-transparent p-4 pt-16 sm:p-6 sm:pt-24">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-primary px-2.5 py-1 text-[0.6rem] font-extrabold uppercase tracking-[0.14em] text-primary-foreground shadow-glow">
-                <Pin className="size-3" aria-hidden />
-                Featured
+      {/* ── Houses ─────────────────────────────────────────────────────────── */}
+      <section aria-labelledby="houses-heading" className="space-y-4">
+        <div className="flex items-end justify-between gap-4">
+          <div>
+            <h2 id="houses-heading" className="font-display text-2xl font-extrabold tracking-[-0.03em] sm:text-3xl">The houses</h2>
+            <p className="mt-1 text-sm text-foreground-muted">Tap a house to open its own Velvet page — only that site’s posts.</p>
+          </div>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {houses.map((site, i) => <SiteCard key={site.id} site={site} index={i} />)}
+          {/* Coming-soon slot keeps the grid honest about scale (10 houses planned). */}
+          <div className="relative flex min-h-[15.5rem] flex-col justify-between overflow-hidden rounded-card border border-dashed border-line-strong/70 bg-surface/40 p-5 sm:p-6">
+            <div className="flex items-center gap-3.5">
+              <span className="grid size-14 place-items-center rounded-2xl border border-dashed border-line-strong text-foreground-subtle sm:size-16">
+                <Sparkles className="size-5" aria-hidden />
               </span>
-              <h3 className="mt-2.5 max-w-2xl font-display text-lg font-extrabold uppercase leading-[1.12] tracking-[-0.01em] text-white sm:text-2xl lg:text-3xl">
-                {hero.title || 'Untitled'}
-              </h3>
-              <p className="mt-1.5 flex flex-wrap items-center gap-x-2 text-[0.68rem] font-semibold uppercase tracking-[0.08em] text-white/65">
-                <span className="text-white/90">{hero.sourceName}</span>
-                <span aria-hidden>·</span>
-                <span suppressHydrationWarning>{formatRelativeTime(hero.publishedAt ?? hero.scrapedAt)}</span>
-                {hero.views > 0 ? (
-                  <>
-                    <span aria-hidden>·</span>
-                    <span>{formatCompactNumber(hero.views)} views</span>
-                  </>
-                ) : null}
-              </p>
+              <div>
+                <p className="font-display text-xl font-extrabold tracking-[-0.03em] text-foreground-muted">More houses</p>
+                <p className="mt-0.5 text-xs font-semibold text-foreground-subtle">Added from the admin console</p>
+              </div>
             </div>
-          </Link>
+            <p className="text-sm leading-relaxed text-foreground-subtle">
+              New sites slot in here automatically and get their own page, scrape schedule and house colour.
+            </p>
+          </div>
+        </div>
+      </section>
 
-          {/* Ranked most-watched column — editorial, not another grid. */}
-          <div className="panel flex flex-col rounded-xl p-3.5 sm:p-4">
-            <div className="flex items-center justify-between gap-2 pb-2">
-              <h3 className="flex items-center gap-1.5 text-2xs font-extrabold uppercase tracking-[0.14em] text-foreground-muted">
-                <TrendingUp className="size-3.5 text-accent" aria-hidden />
-                Most watched
-              </h3>
-              <Link
-                href={routes.trending}
-                className="inline-flex items-center gap-0.5 text-[0.62rem] font-bold uppercase tracking-[0.08em] text-foreground-subtle transition-colors hover:text-primary"
-              >
-                Top 50
-                <ArrowUpRight className="size-3" aria-hidden />
-              </Link>
+      {/* ── Trending today ─────────────────────────────────────────────────── */}
+      {trending.length > 0 ? (
+        <section aria-labelledby="trending-heading" className="mt-14">
+          <div className="mb-4 flex items-end justify-between gap-4">
+            <div>
+              <h2 id="trending-heading" className="inline-flex items-center gap-2 font-display text-2xl font-extrabold tracking-[-0.03em] sm:text-3xl">
+                <TrendingUp className="size-5 text-brass" aria-hidden />
+                Trending today
+              </h2>
+              <p className="mt-1 text-sm text-foreground-muted">Ranked by watch time and likes in the last 24 hours.</p>
             </div>
-            <ol className="flex flex-1 flex-col justify-between gap-1">
-              {ranked.map((video, index) => (
-                <li key={video.id}>
-                  <Link
-                    href={routes.tube.watch(video.id)}
-                    className="group/rank flex items-center gap-2.5 rounded-lg px-1 py-1.5 transition-colors hover:bg-surface-raised"
-                  >
-                    <span className="w-5 shrink-0 text-center font-display text-base font-extrabold tabular-nums text-foreground-subtle/50 transition-colors group-hover/rank:text-primary">
-                      {index + 1}
-                    </span>
-                    <span
-                      aria-hidden
-                      className="aspect-video w-16 shrink-0 rounded-md bg-surface-sunken bg-cover bg-center ring-1 ring-white/[0.06]"
-                      style={video.thumbnailUrl ? { backgroundImage: `url("${video.thumbnailUrl}")` } : undefined}
-                    />
-                    <span className="min-w-0 flex-1">
-                      <span className="line-clamp-2 block text-[0.78rem] font-medium leading-[1.3] transition-colors group-hover/rank:text-primary">
-                        {video.title}
-                      </span>
-                      <span className="mt-0.5 block text-[0.62rem] font-bold uppercase tracking-[0.06em] text-foreground-subtle">
-                        {video.views > 0 ? `${formatCompactNumber(video.views)} views` : video.sourceName}
-                      </span>
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ol>
-            <Link
-              href={routes.random}
-              prefetch={false}
-              className="mt-2 flex items-center justify-center gap-1.5 rounded-lg border border-border/80 py-2.5 text-[0.66rem] font-extrabold uppercase tracking-[0.1em] text-foreground-muted transition-colors hover:border-primary/50 hover:text-primary"
-            >
-              🎲 Take me somewhere random
+            <Link href="/trending" className="inline-flex items-center gap-1 text-xs font-bold text-foreground-subtle transition-colors hover:text-primary">
+              Full board <ArrowUpRight className="size-3.5" aria-hidden />
             </Link>
+          </div>
+          <div className="no-scrollbar -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 sm:mx-0 sm:px-0">
+            {trending.map((post, i) => (
+              <div key={post.id} className="w-[10.5rem] shrink-0 snap-start sm:w-[11.5rem]">
+                <PostCard post={post} rank={i + 1} size="compact" />
+              </div>
+            ))}
           </div>
         </section>
       ) : null}
 
-      <AdLeadStrip />
-
-      {/* ── Trending shelf. ──────────────────────────────────────────────────── */}
-      {trendingShelf.length > 0 ? (
-        <section aria-labelledby="trending-heading" className="space-y-3.5">
-          <SectionHeading
-            title={
-              <span id="trending-heading" className="inline-flex items-center gap-2">
-                <Flame className="size-4 text-primary" aria-hidden />
-                Trending now
-              </span>
-            }
-            description="What everyone is watching across every indexed site."
-            actions={
-              <Link
-                href={routes.trending}
-                className="inline-flex items-center gap-0.5 text-[0.66rem] font-bold uppercase tracking-[0.08em] text-foreground-subtle transition-colors hover:text-primary"
-              >
-                View all
-                <ArrowUpRight className="size-3.5" aria-hidden />
-              </Link>
-            }
-          />
-          <TubeGrid videos={trendingShelf} layout="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-4 lg:grid-cols-4" />
+      {/* ── Pinned ─────────────────────────────────────────────────────────── */}
+      {data.pinned.length > 0 ? (
+        <section aria-labelledby="pinned-heading" className="mt-14">
+          <div className="mb-4 flex items-end justify-between gap-4">
+            <h2 id="pinned-heading" className="font-display text-2xl font-extrabold tracking-[-0.03em] sm:text-3xl">Pinned by the editors</h2>
+          </div>
+          <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-4 lg:grid-cols-6">
+            {data.pinned.map((post) => <PostCard key={post.id} post={post} size="compact" />)}
+          </div>
         </section>
       ) : null}
 
-      <RecentlyViewed />
-
-      <AdSlot placement="home-super" />
-
-      {/* ── The wall: everything new, endless. ───────────────────────────────── */}
-      <section aria-labelledby="latest-heading" className="space-y-4">
-        <SectionHeading
-          title={
-            <span id="latest-heading" className="inline-flex items-center gap-2">
-              <Flame className="size-4 text-accent" aria-hidden />
-              Fresh uploads
-            </span>
-          }
-          description={
-            stats.publishedVideos > 0
-              ? `${formatCompactNumber(stats.publishedVideos)} scenes from ${sources.length || 'our'} ${
-                  sources.length === 1 ? 'site' : 'sites'
-                }, newest first.`
-              : undefined
-          }
-          actions={
-            <Link
-              href={routes.tube.index}
-              className="inline-flex items-center gap-0.5 text-[0.66rem] font-bold uppercase tracking-[0.08em] text-foreground-subtle transition-colors hover:text-primary"
-            >
-              Browse everything
-              <ArrowUpRight className="size-3.5" aria-hidden />
+      {/* ── Gallery teaser ─────────────────────────────────────────────────── */}
+      {gallery.length > 0 ? (
+        <section aria-labelledby="gallery-heading" className="mt-14">
+          <div className="mb-4 flex items-end justify-between gap-4">
+            <div>
+              <h2 id="gallery-heading" className="inline-flex items-center gap-2 font-display text-2xl font-extrabold tracking-[-0.03em] sm:text-3xl">
+                <Sparkles className="size-5 text-brass" aria-hidden />
+                Gallery
+              </h2>
+              <p className="mt-1 text-sm text-foreground-muted">Hand-picked photo sets from the Velvet editors.</p>
+            </div>
+            <Link href="/gallery" className="inline-flex items-center gap-1 text-xs font-bold text-foreground-subtle transition-colors hover:text-primary">
+              Open gallery <ArrowUpRight className="size-3.5" aria-hidden />
             </Link>
-          }
-        />
+          </div>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {gallery.map((g) => (
+              <Link key={g.id} href="/gallery" className="group relative block aspect-[4/5] overflow-hidden rounded-card border border-line bg-surface-sunken">
+                <img src={g.imageUrl} alt={g.title || 'Gallery photo'} loading="lazy" className="size-full object-cover transition-transform duration-500 group-hover:scale-[1.04]" />
+                <div aria-hidden className="absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-black/75 to-transparent" />
+                {g.title ? <p className="absolute inset-x-3 bottom-2.5 line-clamp-1 text-xs font-semibold text-white">{g.title}</p> : null}
+              </Link>
+            ))}
+          </div>
+        </section>
+      ) : null}
 
-        <AdNative />
-
-        <TubeFeed
-          initial={result}
-          query={{ sort: 'newest', perPage: PAGE_SIZE, excludePinned: true }}
-          emptyState={
-            <EmptyState
-              icon={Flame}
-              title={`${publicEnv.siteName} has nothing indexed yet`}
-              description="The catalogue is built by the source sync, and the database only exists once it has run. Trigger a sync, then reload."
-              action={
-                <code className="block w-full max-w-md overflow-x-auto rounded-control bg-surface-raised px-3 py-2 text-left text-xs text-foreground">
-                  curl &quot;/api/cron/sync?secret=$CRON_SECRET&amp;pages=60&amp;maxFetches=900&quot;
-                </code>
-              }
-            />
-          }
-        />
+      {/* ── Live teaser ────────────────────────────────────────────────────── */}
+      <section className="mt-14">
+        <Link href="/live" className="group relative flex flex-col justify-between gap-4 overflow-hidden rounded-card border border-line bg-surface p-6 transition-colors hover:border-primary/50 sm:flex-row sm:items-center">
+          <div className="flex items-center gap-4">
+            <span className="relative grid size-12 shrink-0 place-items-center rounded-full border border-line bg-surface-raised">
+              <Radio className="size-5 text-primary" aria-hidden />
+              <span className="absolute inset-0 rounded-full border border-primary/60 animate-pulse-ring" aria-hidden />
+            </span>
+            <div>
+              <p className="font-display text-xl font-extrabold tracking-[-0.02em]">Velvet Live</p>
+              <p className="mt-0.5 text-sm text-foreground-muted">Live rooms are in the works — coming to Velvet next.</p>
+            </div>
+          </div>
+          <span className="inline-flex items-center gap-1 text-xs font-bold text-foreground-subtle transition-colors group-hover:text-primary">
+            Peek inside <ArrowUpRight className="size-3.5" aria-hidden />
+          </span>
+        </Link>
       </section>
 
-      <AdSlot placement="home-strip" caption="Advertisement" />
+      {/* ── Fresh uploads ──────────────────────────────────────────────────── */}
+      <section aria-labelledby="latest-heading" className="mt-14">
+        <div className="mb-4 flex items-end justify-between gap-4">
+          <div>
+            <h2 id="latest-heading" className="inline-flex items-center gap-2 font-display text-2xl font-extrabold tracking-[-0.03em] sm:text-3xl">
+              <Flame className="size-5 text-primary" aria-hidden />
+              Fresh uploads
+            </h2>
+            <p className="mt-1 text-sm text-foreground-muted">Newest posts across every house, ordered by publish date.</p>
+          </div>
+        </div>
+        <PostFeed
+          initial={{ items: data.newest, hasMore: data.stats.posts > data.newest.length, total: data.stats.posts, page: 1, perPage: 18 }}
+          query={{ sort: 'newest', perPage: 18 }}
+          empty={<p className="text-sm text-foreground-muted">Nothing indexed yet — run a scrape from the admin console.</p>}
+        />
+      </section>
     </div>
   );
 }

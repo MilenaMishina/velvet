@@ -1,0 +1,27 @@
+name: Daily scrape
+
+# Belt-and-braces: the app already runs an in-process 24h scheduler, but if the
+# BotKeep process restarts right around the scheduled time this external ping
+# guarantees the day's scrape still happens. Calls GET /api/cron/scrape.
+# Requires repo settings: Variable SITE_URL (https://velvet.bot-keep.xyz) and
+# Secret CRON_SECRET matching the workload environment.
+
+on:
+  schedule:
+    - cron: '37 3 * * *'
+  workflow_dispatch:
+    inputs:
+      pages:
+        description: 'Listing pages per house'
+        default: '3'
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger scrape
+        run: |
+          curl -fsS --max-time 600 "${SITE_URL}/api/cron/scrape?secret=${CRON_SECRET}&pages=${{ github.event.inputs.pages || '3' }}" | head -c 2000
+        env:
+          SITE_URL: ${{ vars.SITE_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}

@@ -1,0 +1,5 @@
+import type { Metadata } from 'next';
+export const metadata: Metadata = { title: 'DMCA / Content removal' };
+export default function DmcaPage() {
+  return (<><h1>DMCA / Content removal</h1><p>Velvet does not host any video or photo file shown on the site. Every player, poster and gallery on the watch pages is loaded directly from the third-party publisher that serves it. If you own the rights to content listed on Velvet, you can ask for the listing to be removed.</p><h2>What to send</h2><ul><li>Identification of the material and the Velvet URL that lists it.</li><li>Your contact information.</li><li>A statement that you are the rights holder or authorised to act for them.</li><li>A statement, under penalty of perjury, that the information is accurate.</li></ul><h2>Processing</h2><p>Valid requests are actioned promptly — the listing is hidden from Velvet and the source page is no longer crawled. Requests aimed at the underlying hosts should be sent to those platforms directly.</p></>);
+}

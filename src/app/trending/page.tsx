@@ -1,126 +1,88 @@
-import { Flame, TrendingUp } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { Flame, Heart, Play, TrendingUp } from 'lucide-react';
 
-import { AdLeadStrip, AdSlot } from '@/components/ads/ad-slot';
-import { PageHeader, SectionHeading } from '@/components/layout/page-header';
-import { TubeFeed } from '@/components/tube/tube-feed';
-import { formatCompactNumber, formatRelativeTime } from '@/lib/format';
-import { routes } from '@/lib/routes';
-import { listVideos, tubeStats } from '@/lib/tube/db';
-import type { TubeVideo } from '@/lib/tube/models';
+import { PostCard } from '@/components/PostCard';
+import { formatCompactNumber } from '@/lib/format';
+import { getTrendingToday, listSitesWithCounts } from '@/lib/queries';
 
 export const metadata: Metadata = {
-  title: 'Trending',
-  description: 'The most-watched scenes across every site we index, ranked by our own view counter.',
+  title: 'Trending today',
+  description: 'The posts everyone is watching and liking right now on Velvet.',
 };
 
 export const dynamic = 'force-dynamic';
 
-const TOP = 12;
-
-/** A single ranked row in the hall of fame. */
-function RankedRow({ video, rank }: { video: TubeVideo; rank: number }) {
-  return (
-    <li>
-      <Link
-        href={routes.tube.watch(video.id)}
-        className="group/rank flex items-center gap-3 rounded-lg px-1.5 py-2 transition-colors hover:bg-surface-raised sm:gap-4"
-      >
-        <span className="w-8 shrink-0 text-center font-display text-2xl font-extrabold tabular-nums leading-none text-foreground-subtle/40 transition-colors group-hover/rank:text-primary sm:w-10 sm:text-3xl">
-          {String(rank).padStart(2, '0')}
-        </span>
-        <span
-          aria-hidden
-          className="w-28 shrink-0 rounded-md bg-surface-sunken bg-cover ring-1 ring-white/[0.06] sm:w-40"
-          style={{
-            aspectRatio: String(video.aspectRatio || 16 / 9),
-            backgroundPosition: 'center top',
-            ...(video.thumbnailUrl ? { backgroundImage: `url("${video.thumbnailUrl}")` } : {}),
-          }}
-        />
-        <span className="min-w-0 flex-1">
-          <span className="line-clamp-2 font-display text-[0.85rem] font-medium leading-[1.3] transition-colors group-hover/rank:text-primary sm:text-base">
-            {video.title || 'Untitled'}
-          </span>
-          <span className="mt-1 flex flex-wrap items-center gap-x-1.5 text-[0.68rem] text-foreground-subtle">
-            <span className="font-bold uppercase tracking-[0.06em] text-primary/85">{video.sourceName}</span>
-            {video.views > 0 ? (
-              <>
-                <span aria-hidden>·</span>
-                <span>{formatCompactNumber(video.views)} views</span>
-              </>
-            ) : null}
-            <span aria-hidden>·</span>
-            <span suppressHydrationWarning>{formatRelativeTime(video.publishedAt ?? video.scrapedAt)}</span>
-          </span>
-        </span>
-        <span className="hidden shrink-0 items-center gap-1 rounded-full border border-border px-2.5 py-1 text-[0.62rem] font-bold uppercase tracking-wider text-foreground-subtle sm:inline-flex">
-          <Flame className="size-3 text-primary" aria-hidden />
-          #{rank}
-        </span>
-      </Link>
-    </li>
-  );
-}
-
-/**
- * Trending.
- *
- * Ranked rows first — a chart is more persuasive than a grid, and it is the one
- * place a number in front of a thumbnail feels like information. The ranking is
- * live velocity (views per day since release, recomputed on every read) rather
- * than a stored all-time score, so the chart moves as people watch — a scene
- * that caught fire yesterday outranks a blockbuster whose views stopped moving
- * in March. The wall below continues the ranking from #11 so nothing repeats.
- */
-export default function TrendingPage() {
-  const top = listVideos({ sort: 'trending', page: 1, perPage: TOP });
-  const rest = listVideos({ sort: 'trending', page: 2, perPage: TOP });
-  const stats = tubeStats();
+export default async function TrendingPage() {
+  const [items, sites] = await Promise.all([getTrendingToday(30), listSitesWithCounts()]);
+  const top = items.slice(0, 10);
+  const rest = items.slice(10);
 
   return (
-    <div className="space-y-8">
-      <PageHeader
-        eyebrow={
-          <>
-            <TrendingUp className="size-3.5" aria-hidden />
-            {formatCompactNumber(stats.publishedVideos)} scenes ranked
-          </>
-        }
-        title="Trending now"
-        description="Ranked by views per day since release, recomputed on every read — our counter, not a platform's, and never a static list. No paid promotion, no editorial thumb on the scale."
-      />
+    <div className="mx-auto max-w-[1720px] px-4 py-10 sm:px-6 lg:px-8">
+      <div className="max-w-2xl">
+        <h1 className="inline-flex items-center gap-2.5 font-display text-3xl font-extrabold tracking-[-0.04em] sm:text-5xl">
+          <TrendingUp className="size-7 text-brass" aria-hidden />
+          Trending today
+        </h1>
+        <p className="mt-3 text-foreground-muted">
+          Ranked by real engagement from the last 24 hours — a view only counts after five seconds of playback, and only signed-in members can like.
+        </p>
+      </div>
 
-      <AdLeadStrip />
+      <div className="mt-6 flex flex-wrap gap-2">
+        {sites.filter((s) => s.enabled).map((s) => (
+          <Link key={s.id} href={`/s/${s.id}?sort=trending`} className="chip">{s.name}</Link>
+        ))}
+      </div>
 
-      {top.items.length > 0 ? (
-        <ol className="panel divide-y divide-border/60 rounded-xl px-2 py-2">
-          {top.items.map((video, index) => (
-            <RankedRow key={video.id} video={video} rank={index + 1} />
-          ))}
-        </ol>
-      ) : null}
+      {top.length === 0 ? (
+        <p className="mt-10 rounded-card border border-line bg-surface p-6 text-sm text-foreground-muted">No engagement yet today — be the first to watch something.</p>
+      ) : (
+        <>
+          {/* Top 3 podium */}
+          <section className="mt-10 grid gap-4 md:grid-cols-[1.5fr_1fr]">
+            <ol className="space-y-2">
+              {top.map((post, i) => (
+                <li key={post.id}>
+                  <Link href={`/watch/${post.id}`} className="group flex items-center gap-4 rounded-card border border-line bg-surface p-3 transition-colors hover:border-primary/50">
+                    <span className="w-8 shrink-0 text-center font-display text-2xl font-extrabold tabular-nums text-brass/80 group-hover:text-brass">{i + 1}</span>
+                    <span className="relative block h-20 w-16 shrink-0 overflow-hidden rounded-lg bg-surface-sunken">
+                      {post.media[0]?.thumbnailUrl || post.thumbnailUrl ? <img src={post.media[0]?.thumbnailUrl || post.thumbnailUrl || ''} alt="" className="size-full object-cover" loading="lazy" /> : null}
+                      <span className="absolute left-1 top-1 rounded bg-black/70 px-1 py-0.5 text-[0.55rem] font-bold uppercase text-white/90">{post.siteName}</span>
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="line-clamp-2 block text-sm font-semibold leading-snug group-hover:text-primary">{post.title}</span>
+                      <span className="mt-1 flex items-center gap-3 text-xs text-foreground-subtle">
+                        <span className="inline-flex items-center gap-1"><Play className="size-3" aria-hidden />{formatCompactNumber(post.views)}</span>
+                        <span className="inline-flex items-center gap-1 text-primary"><Heart className="size-3" aria-hidden />{formatCompactNumber(post.likes)}</span>
+                        <span>{post.mediaCount > 1 ? `${post.mediaCount} videos` : 'video'}</span>
+                      </span>
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ol>
+            <aside className="panel h-fit rounded-card p-5">
+              <h2 className="inline-flex items-center gap-2 font-display text-lg font-extrabold"><Flame className="size-4 text-primary" aria-hidden /> How ranking works</h2>
+              <ul className="mt-3 space-y-2 text-sm text-foreground-muted">
+                <li>A view is counted once per visitor per day, only after 5 seconds of playback.</li>
+                <li>Likes come from signed-in accounts and weigh heavier than views.</li>
+                <li>The board re-scores as engagement arrives — check back later for a different order.</li>
+              </ul>
+            </aside>
+          </section>
 
-      <AdSlot placement="feed-billboard" />
-
-      <section aria-labelledby="more-heading" className="space-y-4">
-        <SectionHeading
-          title={<span id="more-heading">#11 and beyond</span>}
-          description="The rest of the chart, still in view order."
-        />
-        {rest.items.length > 0 ? (
-          <TubeFeed initial={rest} query={{ sort: 'trending', perPage: TOP }} />
-        ) : (
-          <p className="text-sm text-foreground-subtle">
-            That is the whole chart.{' '}
-            <Link href={routes.tube.index} className="text-primary hover:underline">
-              Browse all videos
-            </Link>
-            .
-          </p>
-        )}
-      </section>
+          {rest.length > 0 ? (
+            <section className="mt-12">
+              <h2 className="mb-4 font-display text-2xl font-extrabold tracking-[-0.03em]">Next up</h2>
+              <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-4 lg:grid-cols-5">
+                {rest.map((post, i) => <PostCard key={post.id} post={post} rank={i + 11} />)}
+              </div>
+            </section>
+          ) : null}
+        </>
+      )}
     </div>
   );
 }

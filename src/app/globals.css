@@ -3,194 +3,74 @@
 @tailwind utilities;
 
 /* ------------------------------------------------------------------------- *
- * Design tokens — "Velvet Rouge".
+ * Velvet — "After Hours" theme tokens.
  *
- * Colours are stored as bare HSL triplets ("347 94% 56%") so Tailwind can wrap
- * them in `hsl(var(--token) / <alpha-value>)` and every `/50` opacity modifier
- * keeps working. Switching theme = swapping `data-theme` on <html>.
- *
- * The brand hero is heat, not gold: a hot crimson-rose primary melting into an
- * amber accent, on a wine-tinted velvet black. Headlines are set in a geometric
- * display face (Outfit); everything else is Inter.
+ * Ink-plum night, a rose signal for interaction and a champagne brass for rank
+ * and editorial accents. All colours are HSL triplets consumed by Tailwind.
  * ------------------------------------------------------------------------- */
-
 @layer base {
   :root {
-    --radius-card: 1rem;
-    --radius-control: 0.75rem;
+    --radius-card: 1.1rem;
+    --radius-control: 0.8rem;
     --blur-nav: 22px;
-    --blur-panel: 0px;
     --surface-alpha: 1;
-    --border-alpha: 1;
-    --nav-alpha: 0.82;
-    --panel-saturate: 100%;
-
-    /* The house gradient: rose → crimson → amber. Used by the nav hairline,
-       buttons, chips and the play glyph — one signature, everywhere. */
-    --heat: linear-gradient(115deg, hsl(340 92% 62%), hsl(356 88% 58%) 48%, hsl(27 96% 56%));
+    --line-alpha: 1;
+    --nav-alpha: 0.86;
+    --signal: linear-gradient(120deg, hsl(342 92% 62%), hsl(352 88% 58%) 55%, hsl(24 96% 60%));
   }
 
-  /* ── Velvet Noir (id: obsidian) — the default. A wine-tinted near-black, so
-     deep that posters carry all the colour, heated by crimson and amber.
-     `--surface-alpha` + `--blur-panel` are what make the Glass theme translucent
-     without a single conditional in component code. ── */
   :root,
-  [data-theme='obsidian'] {
+  [data-theme='ink'] {
     color-scheme: dark;
-
-    --bg: 344 30% 3%;
-    --surface: 343 24% 6.5%;
-    --surface-raised: 342 22% 10%;
-    --surface-sunken: 345 42% 1.8%;
-
-    --border: 343 20% 14%;
-    --border-strong: 349 42% 27%;
-
-    --fg: 340 32% 98%;
-    --fg-muted: 341 14% 75%;
-    --fg-subtle: 344 10% 56%;
-
-    --primary: 347 94% 58%;
-    --primary-fg: 20 70% 6%;
-    --accent: 27 95% 57%;
-    --accent-fg: 20 70% 6%;
-    --ring: 347 94% 62%;
-
-    --success: 152 64% 46%;
-    --warning: 38 94% 58%;
-    --danger: 356 80% 60%;
-
-    --shadow-soft: 0 1px 2px hsl(345 60% 1% / 0.6);
-    --shadow-card: 0 14px 34px -14px hsl(345 60% 1% / 0.85);
-    --shadow-lifted: 0 30px 70px -26px hsl(345 70% 1% / 0.95);
-    --shadow-glow: 0 0 0 1px hsl(var(--primary) / 0.5), 0 18px 54px -16px hsl(var(--primary) / 0.55);
-
+    --bg: 268 38% 4%;
+    --surface: 268 30% 7.5%;
+    --surface-raised: 268 26% 11.5%;
+    --surface-sunken: 270 45% 2.2%;
+    --line: 268 20% 16%;
+    --line-strong: 270 34% 26%;
+    --fg: 270 24% 97%;
+    --fg-muted: 268 14% 74%;
+    --fg-subtle: 268 10% 54%;
+    --primary: 345 94% 62%;
+    --primary-fg: 345 70% 6%;
+    --brass: 36 78% 66%;
+    --brass-fg: 30 60% 8%;
+    --accent: 278 88% 68%;
+    --accent-fg: 270 60% 8%;
+    --success: 152 62% 50%;
+    --warning: 38 94% 60%;
+    --danger: 356 82% 62%;
+    --shadow-card: 0 18px 50px -22px hsl(270 60% 2% / 0.9);
+    --shadow-lifted: 0 34px 80px -28px hsl(270 70% 1% / 0.95);
+    --shadow-glow: 0 0 0 1px hsl(var(--primary) / 0.45), 0 0 44px -10px hsl(var(--primary) / 0.55);
     --aurora:
-      radial-gradient(58rem 32rem at 12% -10%, hsl(347 94% 50% / 0.2), transparent 62%),
-      radial-gradient(46rem 26rem at 94% 2%, hsl(27 95% 52% / 0.12), transparent 60%),
-      radial-gradient(44rem 30rem at 50% 112%, hsl(356 88% 45% / 0.1), transparent 65%);
+      radial-gradient(60rem 34rem at 8% -12%, hsl(345 94% 56% / 0.16), transparent 62%),
+      radial-gradient(48rem 30rem at 96% 0%, hsl(278 88% 60% / 0.14), transparent 60%),
+      radial-gradient(44rem 30rem at 50% 116%, hsl(36 78% 60% / 0.08), transparent 64%);
   }
 
-  /* ── Bordeaux (id: midnight). Wine-black lit by magenta-rose, a touch colder
-     and more nocturnal than the default. ── */
-  [data-theme='midnight'] {
+  /* Warm variant: amber/ember glow across a deep brown-plum. */
+  [data-theme='ember'] {
     color-scheme: dark;
-
-    --bg: 318 38% 4%;
-    --surface: 320 32% 8%;
-    --surface-raised: 319 28% 12%;
-    --surface-sunken: 320 48% 2%;
-
-    --border: 318 24% 17%;
-    --border-strong: 322 42% 28%;
-
-    --fg: 322 36% 98%;
-    --fg-muted: 321 18% 74%;
-    --fg-subtle: 320 14% 56%;
-
-    --primary: 328 92% 62%;
-    --primary-fg: 320 60% 6%;
-    --accent: 347 92% 62%;
-    --accent-fg: 320 60% 6%;
-    --ring: 328 92% 66%;
-
-    --success: 152 64% 46%;
-    --warning: 38 94% 58%;
-    --danger: 356 80% 60%;
-
-    --shadow-soft: 0 1px 2px hsl(320 60% 1% / 0.6);
-    --shadow-card: 0 10px 30px -12px hsl(320 60% 1% / 0.8);
-    --shadow-lifted: 0 26px 60px -22px hsl(320 70% 1% / 0.9);
-    --shadow-glow: 0 0 0 1px hsl(var(--primary) / 0.45), 0 18px 50px -18px hsl(var(--primary) / 0.6);
-
+    --bg: 22 26% 4%;
+    --surface: 22 22% 8%;
+    --surface-raised: 22 20% 12%;
+    --surface-sunken: 22 34% 2.5%;
+    --line: 22 16% 17%;
+    --line-strong: 24 32% 28%;
+    --fg: 30 30% 97%;
+    --fg-muted: 28 14% 74%;
+    --fg-subtle: 26 10% 55%;
+    --primary: 24 94% 58%;
+    --primary-fg: 24 80% 7%;
+    --brass: 42 86% 66%;
+    --brass-fg: 30 60% 8%;
+    --accent: 348 88% 62%;
+    --accent-fg: 348 60% 8%;
     --aurora:
-      radial-gradient(58rem 30rem at 12% -8%, hsl(328 92% 56% / 0.22), transparent 62%),
-      radial-gradient(46rem 26rem at 92% 4%, hsl(347 90% 56% / 0.14), transparent 60%),
-      radial-gradient(40rem 28rem at 50% 108%, hsl(266 84% 52% / 0.12), transparent 65%);
-  }
-
-  /* ── Daylight (id: paper): warm light, crimson accents. Soft shadows, ink-on-
-     cream contrast, still unmistakably the same brand. ── */
-  [data-theme='paper'] {
-    color-scheme: light;
-
-    --bg: 24 40% 96%;
-    --surface: 0 0% 100%;
-    --surface-raised: 30 50% 99%;
-    --surface-sunken: 20 30% 92%;
-
-    --border: 18 24% 87%;
-    --border-strong: 14 20% 70%;
-
-    --fg: 340 40% 12%;
-    --fg-muted: 340 12% 36%;
-    --fg-subtle: 340 10% 50%;
-
-    --primary: 347 85% 50%;
-    --primary-fg: 0 0% 100%;
-    --accent: 24 90% 50%;
-    --accent-fg: 0 0% 100%;
-    --ring: 347 85% 52%;
-
-    --success: 152 62% 36%;
-    --warning: 32 88% 42%;
-    --danger: 356 70% 48%;
-
-    --nav-alpha: 0.8;
-    --shadow-soft: 0 1px 2px hsl(340 30% 40% / 0.1);
-    --shadow-card: 0 12px 28px -16px hsl(340 30% 30% / 0.28);
-    --shadow-lifted: 0 28px 56px -24px hsl(340 30% 25% / 0.32);
-    --shadow-glow: 0 0 0 1px hsl(var(--primary) / 0.3), 0 16px 40px -18px hsl(var(--primary) / 0.4);
-
-    --aurora:
-      radial-gradient(52rem 28rem at 8% -10%, hsl(347 85% 58% / 0.14), transparent 60%),
-      radial-gradient(44rem 24rem at 96% 0%, hsl(24 90% 56% / 0.12), transparent 58%),
-      radial-gradient(38rem 26rem at 46% 106%, hsl(328 80% 56% / 0.08), transparent 62%);
-  }
-
-  /* ── Rouge Glass (id: glass): frosted dusty-rose panels floating over a deep
-     plum room. The two alpha knobs are what make everything translucent. ── */
-  [data-theme='glass'] {
-    color-scheme: dark;
-
-    --bg: 320 48% 5%;
-    --surface: 330 40% 62%;
-    --surface-raised: 326 48% 70%;
-    --surface-sunken: 322 50% 6%;
-
-    --border: 330 60% 82%;
-    --border-strong: 328 80% 76%;
-
-    --fg: 330 40% 98%;
-    --fg-muted: 328 32% 84%;
-    --fg-subtle: 326 24% 70%;
-
-    --primary: 331 90% 68%;
-    --primary-fg: 320 60% 8%;
-    --accent: 333 92% 74%;
-    --accent-fg: 320 60% 10%;
-    --ring: 331 90% 72%;
-
-    --success: 158 72% 52%;
-    --warning: 42 96% 62%;
-    --danger: 352 84% 66%;
-
-    --surface-alpha: 0.12;
-    --border-alpha: 0.22;
-    --nav-alpha: 0.12;
-    --blur-panel: 20px;
-    --panel-saturate: 170%;
-    --blur-nav: 28px;
-
-    --shadow-soft: 0 1px 2px hsl(322 70% 3% / 0.4);
-    --shadow-card: 0 16px 40px -18px hsl(322 80% 3% / 0.7);
-    --shadow-lifted: 0 30px 70px -26px hsl(322 80% 2% / 0.8);
-    --shadow-glow: 0 0 0 1px hsl(var(--primary) / 0.45), 0 20px 56px -20px hsl(var(--primary) / 0.5);
-
-    --aurora:
-      radial-gradient(56rem 32rem at 10% -6%, hsl(331 90% 60% / 0.35), transparent 62%),
-      radial-gradient(48rem 28rem at 94% 6%, hsl(273 88% 64% / 0.26), transparent 60%),
-      radial-gradient(42rem 30rem at 52% 104%, hsl(347 88% 56% / 0.2), transparent 64%);
+      radial-gradient(60rem 34rem at 8% -12%, hsl(24 94% 54% / 0.16), transparent 62%),
+      radial-gradient(48rem 30rem at 96% 0%, hsl(348 88% 58% / 0.12), transparent 60%),
+      radial-gradient(44rem 30rem at 50% 116%, hsl(42 86% 60% / 0.08), transparent 64%);
   }
 
   html {
@@ -200,20 +80,10 @@
 
   body {
     @apply bg-background font-sans text-foreground antialiased;
-    /* The aurora is fixed so scrolling feels like moving through the light. */
     background-image: var(--aurora);
     background-attachment: fixed;
     background-repeat: no-repeat;
     text-rendering: optimizeLegibility;
-  }
-
-  /* Theme transitions are opt-in per property: transitioning `all` on every node
-     makes a theme swap feel laggy on long feeds. */
-  body,
-  body * {
-    transition-property: background-color, border-color, color, fill, stroke, box-shadow;
-    transition-duration: 260ms;
-    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   ::selection {
@@ -222,222 +92,74 @@
   }
 
   :focus-visible {
-    @apply outline-none ring-2 ring-ring ring-offset-2;
-    --tw-ring-offset-color: hsl(var(--bg));
+    @apply outline-none ring-2 ring-primary ring-offset-2 ring-offset-background;
   }
 
   * {
     scrollbar-width: thin;
-    scrollbar-color: hsl(var(--border-strong) / 0.8) transparent;
+    scrollbar-color: hsl(var(--line-strong)) transparent;
   }
+  *::-webkit-scrollbar { width: 10px; height: 10px; }
+  *::-webkit-scrollbar-thumb { background-color: hsl(var(--line-strong)); border: 3px solid transparent; background-clip: content-box; border-radius: 999px; }
 
-  *::-webkit-scrollbar {
-    width: 10px;
-    height: 10px;
-  }
-
-  *::-webkit-scrollbar-thumb {
-    background-color: hsl(var(--border-strong) / 0.7);
-    border: 3px solid transparent;
-    background-clip: content-box;
-    border-radius: 999px;
-  }
-
-  *::-webkit-scrollbar-thumb:hover {
-    background-color: hsl(var(--border-strong));
-  }
-
-  /* Respect the OS setting: kill motion, keep meaning. */
   @media (prefers-reduced-motion: reduce) {
-    html {
-      scroll-behavior: auto;
-    }
-
-    *,
-    *::before,
-    *::after {
-      /* `animation: none` rather than a near-zero duration: libraries that gate
-         unmounting on `animationend` (Radix Presence) then see no animation and
-         tear down immediately, instead of waiting for an event that never fires
-         and leaving a closed menu mounted at opacity 0. */
-      animation: none !important;
-      transition-duration: 0.001ms !important;
-      scroll-behavior: auto !important;
-    }
-
-    /* Without its sweep the sheen would sit frozen across the block. */
-    .skeleton::after {
-      display: none;
-    }
+    html { scroll-behavior: auto; }
+    *, *::before, *::after { animation: none !important; transition-duration: 0.001ms !important; }
   }
 }
 
 @layer components {
-  /* The one true panel. Opaque in Velvet Noir/Bordeaux/Daylight, frosted in Rouge Glass. */
   .panel {
     background-color: hsl(var(--surface) / var(--surface-alpha));
-    border: 1px solid hsl(var(--border) / var(--border-alpha));
-    backdrop-filter: blur(var(--blur-panel)) saturate(var(--panel-saturate));
-    -webkit-backdrop-filter: blur(var(--blur-panel)) saturate(var(--panel-saturate));
+    border: 1px solid hsl(var(--line) / var(--line-alpha));
   }
-
   .panel-raised {
     background-color: hsl(var(--surface-raised) / var(--surface-alpha));
-    border: 1px solid hsl(var(--border) / var(--border-alpha));
-    backdrop-filter: blur(var(--blur-panel)) saturate(var(--panel-saturate));
-    -webkit-backdrop-filter: blur(var(--blur-panel)) saturate(var(--panel-saturate));
+    border: 1px solid hsl(var(--line) / var(--line-alpha));
   }
-
-  /* Sticky nav / bottom bar: always blurred, alpha tuned per theme. */
   .nav-surface {
     background-color: hsl(var(--surface) / var(--nav-alpha));
-    backdrop-filter: blur(var(--blur-nav)) saturate(150%);
-    -webkit-backdrop-filter: blur(var(--blur-nav)) saturate(150%);
+    backdrop-filter: blur(var(--blur-nav)) saturate(140%);
+    -webkit-backdrop-filter: blur(var(--blur-nav)) saturate(140%);
   }
-
-  /* Skeletons: a sheen that sweeps a card-shaped block. */
-  .skeleton {
-    @apply relative overflow-hidden rounded-control;
-    background-color: hsl(var(--surface-raised) / calc(var(--surface-alpha) * 0.9));
+  .signal-gradient {
+    background-image: var(--signal);
   }
-
-  .skeleton::after {
-    @apply absolute inset-0 animate-shimmer bg-sheen content-[''];
-  }
-
-  /* Gradient hairline used to separate hero sections without a hard rule. */
-  .hairline {
-    background-image: linear-gradient(
-      to right,
-      transparent,
-      hsl(var(--border-strong) / 0.9) 18%,
-      hsl(var(--border-strong) / 0.9) 82%,
-      transparent
-    );
-  }
-
-  /* The house gradient — rose → crimson → amber. The single most repeated
-     flourish on the site (nav logomark, play glyph, active chip, buttons). */
-  .brand-gradient,
-  .heat-gradient {
-    background-image: var(--heat);
-  }
-
-  .brand-text {
+  .signal-text {
     @apply bg-clip-text text-transparent;
-    background-image: var(--heat);
-    /* Slightly boosted so text-sized gradients keep their punch. */
-    filter: saturate(1.15) brightness(1.08);
+    background-image: var(--signal);
   }
-
-  /* Gradient bar used under page titles and beside section labels — the two
-     places the brand mark appears in pure geometric form. */
-  .heat-bar {
-    border-radius: 999px;
-    background-image: var(--heat);
-    box-shadow: 0 0 12px hsl(var(--primary) / 0.45), 0 0 26px hsl(var(--accent) / 0.18);
-  }
-
-  /* The interactive card lift: poster rises, hairline turns hot. The single most
-     repeated interaction on the site, so it lives here rather than being restated
-     on every card. */
-  .card-lux {
-    transition-property: transform, box-shadow, border-color;
-    transition-duration: 320ms;
-    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
-  }
-
-  .group\/card:hover .card-lux,
-  .card-lux:hover {
-    transform: translateY(-3px);
-    box-shadow: var(--shadow-lifted), 0 0 0 1px hsl(var(--primary) / 0.55);
-  }
-
-  /* Luxury chip: the pill used by every filter rail and tag row. */
   .chip {
-    @apply inline-flex items-center gap-1.5 whitespace-nowrap rounded-pill px-3.5 py-2 text-xs font-semibold;
+    @apply inline-flex items-center gap-1.5 whitespace-nowrap rounded-pill px-3.5 py-1.5 text-xs font-semibold transition-colors;
     background-color: hsl(var(--surface) / var(--surface-alpha));
-    border: 1px solid hsl(var(--border) / var(--border-alpha));
+    border: 1px solid hsl(var(--line) / var(--line-alpha));
     color: hsl(var(--fg-muted));
-    transition-property: color, border-color, background-color, box-shadow, transform;
-    transition-duration: 220ms;
-    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
   }
-
-  .chip:hover {
-    border-color: hsl(var(--primary) / 0.55);
-    color: hsl(var(--fg));
-    box-shadow: 0 0 14px -4px hsl(var(--primary) / 0.5);
-  }
-
+  .chip:hover { color: hsl(var(--fg)); border-color: hsl(var(--primary) / 0.55); }
   .chip-active {
-    background-image: var(--heat);
+    background-image: var(--signal);
     border-color: transparent;
     color: hsl(var(--primary-fg));
     box-shadow: var(--shadow-glow);
-    filter: saturate(1.1) brightness(1.04);
   }
-
-  .chip-active:hover {
-    color: hsl(var(--primary-fg));
+  .chip-active:hover { color: hsl(var(--primary-fg)); border-color: transparent; }
+  .card-lift {
+    transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 320ms cubic-bezier(0.22, 1, 0.36, 1), border-color 320ms;
   }
-
-  /* Horizontal snap rail for featured shelves: swipeable, snapped, fading edges. */
-  .rail {
-    @apply -mx-4 flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 pb-2 no-scrollbar sm:mx-0 sm:px-0;
-    mask-image: linear-gradient(to right, transparent, black 2%, black 98%, transparent);
-    -webkit-mask-image: linear-gradient(to right, transparent, black 2%, black 98%, transparent);
+  .group\/card:hover .card-lift { transform: translateY(-3px); box-shadow: var(--shadow-lifted); }
+  .hairline {
+    background-image: linear-gradient(to right, transparent, hsl(var(--line-strong) / 0.9) 15%, hsl(var(--line-strong) / 0.9) 85%, transparent);
   }
-
-  .rail > * {
-    @apply w-[16.5rem] shrink-0 snap-start sm:w-[18rem];
+  .skeleton {
+    @apply relative overflow-hidden rounded-control;
+    background-color: hsl(var(--surface-raised));
   }
-
-  /* A soft heat text-glow for the handful of display headlines that should feel
-     lit from behind. */
-  .text-glow {
-    text-shadow:
-      0 0 18px hsl(var(--primary) / 0.45),
-      0 0 46px hsl(var(--accent) / 0.22);
+  .skeleton::after {
+    @apply absolute inset-0 content-[''];
+    background-image: linear-gradient(110deg, transparent 25%, hsl(var(--fg) / 0.07) 45%, transparent 65%);
+    animation: shimmer 1.6s ease-in-out infinite;
   }
-
-  /* Gradient hairline border drawn with padding-box/border-box stops — used on
-     featured cards where a flat border would flatten the whole design. */
-  .lux-ring {
-    border: 1px solid transparent;
-    background:
-      linear-gradient(hsl(var(--surface) / var(--surface-alpha)), hsl(var(--surface) / var(--surface-alpha))) padding-box,
-      linear-gradient(135deg, hsl(var(--primary) / 0.6), hsl(var(--border) / 0.8) 38%, hsl(var(--accent) / 0.5)) border-box;
-  }
-
-  .mask-fade-b {
-    mask-image: linear-gradient(to bottom, black 55%, transparent);
-    -webkit-mask-image: linear-gradient(to bottom, black 55%, transparent);
-  }
-}
-
-@layer utilities {
-  /* Horizontal chip rails: swipeable, snapped, no visible scrollbar. */
-  .no-scrollbar {
-    -ms-overflow-style: none;
-    scrollbar-width: none;
-  }
-
-  .no-scrollbar::-webkit-scrollbar {
-    display: none;
-  }
-
-  .fade-edge-x {
-    mask-image: linear-gradient(to right, transparent, black 2.5%, black 97.5%, transparent);
-    -webkit-mask-image: linear-gradient(to right, transparent, black 2.5%, black 97.5%, transparent);
-  }
-
-  /* Grid rows that let a featured card span two rows cleanly. */
-  .grid-dense {
-    grid-auto-flow: dense;
-  }
-
-  .text-pretty {
-    text-wrap: pretty;
-  }
+  .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  .no-scrollbar::-webkit-scrollbar { display: none; }
+  .mask-fade-b { mask-image: linear-gradient(to bottom, black 55%, transparent); -webkit-mask-image: linear-gradient(to bottom, black 55%, transparent); }
 }

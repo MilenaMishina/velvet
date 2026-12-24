@@ -1,0 +1,110 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { ArrowUpRight, Calendar, Film, Images, Layers } from 'lucide-react';
+
+import { PostCard } from '@/components/PostCard';
+import { WatchPlayer } from '@/components/WatchPlayer';
+import { getCurrentUser } from '@/lib/auth';
+import { formatCompactNumber, formatDuration, formatRelativeTime } from '@/lib/format';
+import { getPostById, likedPostIds, relatedPosts } from '@/lib/queries';
+
+export const dynamic = 'force-dynamic';
+
+export async function generateMetadata({ params }: { params: { id: string } }): Promise<Metadata> {
+  const post = await getPostById(params.id);
+  if (!post) return { title: 'Post not found' };
+  return { title: post.title, description: post.description || undefined, openGraph: { images: post.thumbnailUrl ? [post.thumbnailUrl] : [] } };
+}
+
+export default async function WatchPage({ params, searchParams }: { params: { id: string }; searchParams: { v?: string } }) {
+  const post = await getPostById(params.id);
+  if (!post || post.kind === 'unknown') notFound();
+  const [user, related] = await Promise.all([getCurrentUser(), relatedPosts(post, 8)]);
+  const likedSet = user ? await likedPostIds(user.id) : new Set<string>();
+  const images = post.media.map((m) => m.thumbnailUrl).filter(Boolean) as string[];
+  const isGalleryOnly = post.kind === 'gallery';
+
+  return (
+    <div className="mx-auto max-w-[1720px] px-4 py-6 sm:px-6 lg:px-8">
+      <nav aria-label="Breadcrumb" className="mb-4 flex flex-wrap items-center gap-1.5 text-xs font-semibold text-foreground-subtle">
+        <Link href="/" className="hover:text-foreground">Houses</Link>
+        <span aria-hidden>/</span>
+        <Link href={`/s/${post.siteId}`} className="hover:text-foreground">{post.siteName}</Link>
+        <span aria-hidden>/</span>
+        <span className="line-clamp-1 text-foreground-muted">{post.title}</span>
+      </nav>
+
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
+        <div className="min-w-0 space-y-6">
+          {/* ── Player / gallery ─────────────────────────────────────────── */}
+          {isGalleryOnly ? (
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              {images.map((src, i) => (
+                <a key={src} href={src} target="_blank" rel="noopener noreferrer" className="group relative block aspect-[3/4] overflow-hidden rounded-card border border-line bg-surface-sunken">
+                  <img src={src} alt={`${post.title} — photo ${i + 1}`} loading={i < 3 ? 'eager' : 'lazy'} className="size-full object-cover transition-transform duration-500 group-hover:scale-[1.03]" />
+                </a>
+              ))}
+            </div>
+          ) : (
+            <WatchPlayer
+              postId={post.id}
+              media={post.media}
+              initialMediaId={searchParams.v}
+              initialViews={post.views}
+              initialLikes={post.likes}
+              initialLiked={likedSet.has(post.id)}
+              signedIn={Boolean(user)}
+            />
+          )}
+
+          <div>
+            <h1 className="font-display text-2xl font-extrabold leading-tight tracking-[-0.03em] sm:text-[2rem]">{post.title}</h1>
+            <div className="mt-3 flex flex-wrap items-center gap-2 text-xs font-semibold text-foreground-muted">
+              <Link href={`/s/${post.siteId}`} className="rounded-pill px-3 py-1.5 text-white" style={{ background: `linear-gradient(120deg, ${post.siteAccent}, ${post.siteAccent}cc)` }}>{post.siteName}</Link>
+              {post.kind === 'video' ? <span className="inline-flex items-center gap-1.5 rounded-pill border border-line px-3 py-1.5"><Film className="size-3.5" aria-hidden />{post.mediaCount} {post.mediaCount === 1 ? 'video' : 'videos'}</span> : null}
+              {post.kind === 'gallery' ? <span className="inline-flex items-center gap-1.5 rounded-pill border border-line px-3 py-1.5"><Images className="size-3.5" aria-hidden />{images.length} photos</span> : null}
+              <span className="inline-flex items-center gap-1.5 rounded-pill border border-line px-3 py-1.5"><Calendar className="size-3.5" aria-hidden /><span suppressHydrationWarning>{formatRelativeTime(post.publishedAt ?? post.scrapedAt)}</span></span>
+              <a href={post.url} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex items-center gap-1 rounded-pill border border-line px-3 py-1.5 transition-colors hover:border-primary/60 hover:text-primary">
+                Open on {post.siteDomain} <ArrowUpRight className="size-3" aria-hidden />
+              </a>
+            </div>
+            {post.description ? <p className="mt-4 max-w-3xl text-[0.95rem] leading-relaxed text-foreground-muted">{post.description}</p> : null}
+            {post.postDescription && post.postDescription !== post.description ? <p className="mt-3 max-w-3xl whitespace-pre-line text-sm leading-relaxed text-foreground-muted/90">{post.postDescription}</p> : null}
+
+            {post.categories.length > 0 ? (
+              <div className="mt-5 flex flex-wrap gap-2">
+                {post.categories.map((c) => <Link key={c} href={`/search?q=${encodeURIComponent(c)}`} className="chip">{c}</Link>)}
+              </div>
+            ) : null}
+          </div>
+        </div>
+
+        {/* ── Rail ──────────────────────────────────────────────────────── */}
+        <aside className="space-y-6">
+          <div className="panel rounded-card p-4">
+            <p className="text-[0.65rem] font-bold uppercase tracking-[0.12em] text-foreground-subtle">Indexed from</p>
+            <p className="mt-1 font-display text-lg font-extrabold">{post.siteName}</p>
+            <dl className="mt-3 space-y-1.5 text-xs text-foreground-muted">
+              <div className="flex justify-between gap-3"><dt>Published</dt><dd className="font-semibold text-foreground">{formatRelativeTime(post.publishedAt ?? post.scrapedAt)}</dd></div>
+              <div className="flex justify-between gap-3"><dt>Indexed</dt><dd className="font-semibold text-foreground">{formatRelativeTime(post.scrapedAt)}</dd></div>
+              <div className="flex justify-between gap-3"><dt>Engagement</dt><dd className="font-semibold text-foreground">{formatCompactNumber(post.views)} views · {formatCompactNumber(post.likes)} likes</dd></div>
+            </dl>
+            <Link href={`/s/${post.siteId}`} className="mt-4 flex items-center justify-center gap-1.5 rounded-control border border-line py-2 text-xs font-bold text-foreground-muted transition-colors hover:border-primary/60 hover:text-primary">
+              <Layers className="size-3.5" aria-hidden /> More from {post.siteName}
+            </Link>
+          </div>
+
+          {related.length > 0 ? (
+            <section>
+              <h2 className="mb-3 font-display text-lg font-extrabold tracking-[-0.02em]">More like this</h2>
+              <div className="grid grid-cols-2 gap-x-3 gap-y-5">
+                {related.slice(0, 6).map((p) => <PostCard key={p.id} post={p} size="compact" />)}
+              </div>
+            </section>
+          ) : null}
+        </aside>
+      </div>
+    </div>
+  );
+}

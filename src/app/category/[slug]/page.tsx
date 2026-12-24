@@ -1,76 +1,40 @@
-import { Compass } from 'lucide-react';
 import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
+import Link from 'next/link';
+import { Tag } from 'lucide-react';
 
-import { EmptyState } from '@/components/feedback/empty-state';
-import { SetupNotice } from '@/components/feedback/setup-notice';
-import { CategoryChips } from '@/components/layout/category-chips';
-import { PageHeader } from '@/components/layout/page-header';
-import { InfiniteVideoFeed } from '@/components/video/infinite-video-feed';
-import { loadFeed } from '@/lib/api/server-feed';
-import { isYouTubeConfigured } from '@/lib/env';
-import { resolveCategoryParam } from '@/lib/youtube/categories';
-import { fallbackCategoryDirectory, getCategoryDirectory, getTrendingFeed } from '@/lib/youtube/service';
+import { PostFeed } from '@/components/PostFeed';
+import { SortChips } from '@/components/SortChips';
+import { listPosts, type SortKey } from '@/lib/queries';
 
-interface CategoryPageProps {
-  params: { slug: string };
-}
-
-/** Rendered per request; the shared cache layer decides when to hit YouTube. */
 export const dynamic = 'force-dynamic';
 
-export function generateMetadata({ params }: CategoryPageProps): Metadata {
-  const category = resolveCategoryParam(params.slug);
-  if (!category) return { title: 'Category' };
-  return {
-    title: category.title,
-    description: `Popular ${category.title.toLowerCase()} videos, refreshed from YouTube’s trending chart.`,
-  };
+const SORTS: SortKey[] = ['newest', 'trending', 'viewed', 'liked', 'oldest'];
+
+export async function generateMetadata({ params }: { params: { slug: string } }): Promise<Metadata> {
+  const label = decodeURIComponent(params.slug).replace(/-[0-9a-f]{7}$/, '').replace(/-/g, ' ');
+  return { title: `${label} — tagged posts`, description: `Posts tagged ${label} across the houses Velvet indexes.` };
 }
 
-/**
- * Category feed.
- *
- * Uses the category-scoped `mostPopular` chart (1 unit). Categories YouTube does
- * not chart in this region fall back to a single cached search — see
- * `service/feed.ts`.
- */
-export default async function CategoryPage({ params }: CategoryPageProps) {
-  const category = resolveCategoryParam(params.slug);
-  if (!category) notFound();
-  if (!isYouTubeConfigured) return <SetupNotice />;
-
-  const [feed, directory] = await Promise.all([
-    loadFeed(() => getTrendingFeed({ categoryId: category.id, maxResults: 24 })),
-    getCategoryDirectory()
-      .then((result) => result.data)
-      .catch(() => fallbackCategoryDirectory()),
-  ]);
-
+export default async function CategoryPage({ params, searchParams }: { params: { slug: string }; searchParams: { sort?: string } }) {
+  const slug = decodeURIComponent(params.slug);
+  const label = slug.replace(/-[0-9a-f]{7}$/, '').replace(/-/g, ' ');
+  const sort: SortKey = SORTS.includes(searchParams.sort as SortKey) ? (searchParams.sort as SortKey) : 'newest';
+  const page = await listPosts({ category: slug, sort, page: 1, perPage: 24 });
   return (
-    <div className="space-y-8">
-      <PageHeader
-        eyebrow={<>Category</>}
-        title={category.title}
-        description={`The most-watched ${category.title.toLowerCase()} videos in your region right now.`}
-      />
-
-      <CategoryChips categories={directory.curated} />
-
-      <InfiniteVideoFeed
-        source={{ kind: 'feed', category: category.slug }}
-        initialItems={feed.items}
-        initialPageToken={feed.nextPageToken}
-        initialMeta={feed.meta}
-        featureFirst
-        emptyState={
-          <EmptyState
-            icon={Compass}
-            title={`Nothing charting in ${category.title}`}
-            description="YouTube doesn’t publish a popular chart for every category in every region. Try another category, or search for a topic directly."
-          />
-        }
-      />
+    <div className="mx-auto max-w-[1720px] px-4 py-10 sm:px-6 lg:px-8">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <Link href="/search" className="text-xs font-bold text-foreground-subtle hover:text-foreground">All tags</Link>
+          <h1 className="mt-1 inline-flex items-center gap-2.5 font-display text-3xl font-extrabold capitalize tracking-[-0.04em] sm:text-5xl">
+            <Tag className="size-6 text-primary" aria-hidden /> {label}
+          </h1>
+          <p className="mt-2 text-sm text-foreground-muted">{page.total} {page.total === 1 ? 'post' : 'posts'} tagged “{label}”.</p>
+        </div>
+        <SortChips basePath={`/category/${encodeURIComponent(slug)}`} current={sort} />
+      </div>
+      <div className="mt-8">
+        <PostFeed key={`${slug}:${sort}`} initial={page} query={{ category: slug, sort, perPage: 24 }} empty={<p className="rounded-card border border-line bg-surface p-6 text-sm text-foreground-muted">No posts tagged “{label}” yet.</p>} />
+      </div>
     </div>
   );
 }

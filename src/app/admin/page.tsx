@@ -1,86 +1,59 @@
 import type { Metadata } from 'next';
 
-import { AdminDashboard } from '@/components/admin/admin-dashboard';
-import { AdminLogin } from '@/components/admin/admin-login';
-import { AD_SETTING_KEYS, type AdSettingKey } from '@/lib/ads';
-import { isAdminRequest } from '@/lib/tube/admin';
-import { adminUserRows, countUsers } from '@/lib/auth';
-import {
-  adminRecentComments,
-  adminRecentVideos,
-  adminSourceRows,
-  adminStats,
-  getSettings,
-  recentSyncRuns,
-  visitorStats,
-} from '@/lib/tube/db';
+import { AdminDashboard } from '@/components/admin/AdminDashboard';
+import { AdminLogin } from '@/components/admin/AdminLogin';
+import { isAdminRequest } from '@/lib/admin';
+import { adminUserRows } from '@/lib/auth';
+import { getSettings, many, one } from '@/lib/db';
+import { adminStats, listGallery, listSitesWithCounts } from '@/lib/queries';
+import { keyPoolSummary, listMaskedKeys } from '@/lib/scraper/keys';
 
-export const metadata: Metadata = {
-  title: 'Admin',
-  description: 'Operate the site: sources, scheduling, settings and moderation.',
-  // An operator console has no business in a search index.
-  robots: { index: false, follow: false },
-};
-
-/** Reads the admin cookie and live database state, so it can never be static. */
+export const metadata: Metadata = { title: 'Admin — Velvet', robots: { index: false, follow: false } };
 export const dynamic = 'force-dynamic';
 
-/**
- * Operator console.
- *
- * Everything on this page is a read of local database state; every action is a POST
- * to an `/api/admin/*` route that re-checks the admin cookie server-side. Gating the
- * page alone would be a client-side illusion — the endpoints are the real boundary.
- */
 export default async function AdminPage() {
   if (!(await isAdminRequest())) return <AdminLogin />;
 
-  const settings = getSettings(['auto_sync_minutes', 'hide_link_only', 'site_notice', ...AD_SETTING_KEYS]);
+  const [stats, sites, usersRes, runs, keys, pool, settings, gallery, posts, recentEngagement] = await Promise.all([
+    adminStats(),
+    listSitesWithCounts(),
+    adminUserRows(200),
+    many<Record<string, unknown>>(`SELECT id, site_id, trigger, started_at::text, finished_at::text, status, pages, added, updated, errors, notes FROM scrape_runs ORDER BY id DESC LIMIT 20`),
+    listMaskedKeys(),
+    keyPoolSummary(),
+    getSettings(),
+    listGallery(false),
+    many<Record<string, unknown>>(`SELECT p.id, p.site_id, s.name AS site_name, p.title, p.slug, p.kind, p.thumbnail_url, p.views, p.likes, p.media_count, p.status, p.published_at::text, p.scraped_at::text, p.pinned_at::text FROM posts p JOIN sites s ON s.id = p.site_id ORDER BY (p.pinned_at IS NOT NULL) DESC, p.pinned_at DESC NULLS LAST, COALESCE(p.published_at, p.scraped_at) DESC LIMIT 80`),
+    one<{ views24: number; likes24: number; top_today: string | null }>(`
+      SELECT (SELECT COUNT(*) FROM post_views WHERE created_at >= NOW() - INTERVAL '24 hours')::int AS views24,
+             (SELECT COUNT(*) FROM likes WHERE created_at >= NOW() - INTERVAL '24 hours')::int AS likes24,
+             (SELECT p.title FROM posts p ORDER BY p.views DESC NULLS LAST LIMIT 1) AS top_today`),
+  ]);
 
-  // Accounts are read from Supabase while every count beside them is local, so the two
-  // reads overlap instead of queueing.
-  const [accounts, accountCount] = await Promise.all([adminUserRows(100), countUsers()]);
+  const users = usersRes.ok ? usersRes.data : [];
+  const userError = usersRes.ok ? null : usersRes.error;
 
   return (
     <AdminDashboard
-      stats={{ ...adminStats(), users: accountCount.ok ? accountCount.data : 0 }}
-      sources={adminSourceRows()}
-      runs={recentSyncRuns(10)}
-      videos={adminRecentVideos(24).map((video) => ({
-        id: video.id,
-        title: video.title,
-        pageUrl: video.pageUrl,
-        sourceId: video.sourceId,
-        sourceName: video.sourceName,
-        status: video.status,
-        embedType: video.embedType,
-        thumbnailUrl: video.thumbnailUrl,
-        embedUrl: video.embedUrl,
-        tags: video.tags,
-        description: video.description,
-        pinned: video.pinned,
-        views: video.views,
-        commentCount: video.commentCount,
-        scrapedAt: video.scrapedAt,
-      }))}
-      comments={adminRecentComments(15).map((comment) => ({
-        id: comment.id,
-        authorName: comment.authorName,
-        body: comment.body,
-        createdAt: comment.createdAt,
-        videoTitle: comment.videoTitle,
-      }))}
-      users={accounts.ok ? accounts.data : []}
-      accountsError={accounts.ok ? undefined : accounts.error}
-      visitors={visitorStats()}
-      settings={{
-        auto_sync_minutes: settings.auto_sync_minutes ?? '',
-        hide_link_only: settings.hide_link_only ?? '0',
-        site_notice: settings.site_notice ?? '',
-        ads: Object.fromEntries(AD_SETTING_KEYS.map((key) => [key, settings[key] ?? ''])) as Record<
-          AdSettingKey,
-          string
-        >,
+      initial={{
+        stats,
+        sites,
+        users,
+        userError,
+        runs: runs.map((r) => ({
+          id: Number(r.id), siteId: r.site_id ? String(r.site_id) : null, trigger: String(r.trigger), startedAt: String(r.started_at), finishedAt: r.finished_at ? String(r.finished_at) : null,
+          status: String(r.status), pages: Number(r.pages ?? 0), added: Number(r.added ?? 0), updated: Number(r.updated ?? 0), errors: Number(r.errors ?? 0), notes: r.notes ?? {},
+        })),
+        keys,
+        pool,
+        settings,
+        gallery,
+        posts: posts.map((p) => ({
+          id: String(p.id), siteId: String(p.site_id), siteName: String(p.site_name), title: String(p.title), slug: String(p.slug), kind: String(p.kind),
+          thumbnailUrl: p.thumbnail_url ? String(p.thumbnail_url) : null, views: Number(p.views ?? 0), likes: Number(p.likes ?? 0), mediaCount: Number(p.media_count ?? 0),
+          status: String(p.status), publishedAt: p.published_at ? String(p.published_at) : null, scrapedAt: String(p.scraped_at), pinnedAt: p.pinned_at ? String(p.pinned_at) : null,
+        })),
+        engagement: { views24: recentEngagement?.views24 ?? 0, likes24: recentEngagement?.likes24 ?? 0 },
       }}
     />
   );

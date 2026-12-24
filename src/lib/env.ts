@@ -1,13 +1,13 @@
 /**
  * Centralised, typed environment access.
  *
- * `serverEnv` must only ever be imported from server code (API routes, server
- * components, server-only libs). The YouTube API key never crosses the wire.
+ * `serverEnv` is server-only. `publicEnv` is inlined into the client bundle at
+ * build time by Next.js (only NEXT_PUBLIC_* values).
  */
 
 function readInt(raw: string | undefined, fallback: number): number {
-  const parsed = Number(raw);
-  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : fallback;
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : fallback;
 }
 
 function readBool(raw: string | undefined, fallback: boolean): boolean {
@@ -15,51 +15,30 @@ function readBool(raw: string | undefined, fallback: boolean): boolean {
   return /^(1|true|yes|on)$/i.test(raw.trim());
 }
 
-export type CacheDriver = 'memory' | 'upstash' | 'vercel-kv';
-
-function readCacheDriver(): CacheDriver {
-  const raw = (process.env.CACHE_DRIVER ?? 'memory').toLowerCase();
-  if (raw === 'upstash' || raw === 'vercel-kv' || raw === 'memory') return raw;
-  return 'memory';
-}
-
-/** Upstash and Vercel KV share the same REST contract, so one adapter covers both. */
-function readRedisRest(): { url: string; token: string } | null {
-  const url = process.env.UPSTASH_REDIS_REST_URL ?? process.env.KV_REST_API_URL ?? '';
-  const token = process.env.UPSTASH_REDIS_REST_TOKEN ?? process.env.KV_REST_API_TOKEN ?? '';
-  if (!url || !token) return null;
-  return { url: url.replace(/\/+$/, ''), token };
-}
-
 export const serverEnv = {
-  youtube: {
-    apiKey: process.env.YOUTUBE_API_KEY?.trim() ?? '',
-    regionCode: (process.env.YOUTUBE_REGION_CODE ?? 'US').trim().toUpperCase(),
-    relevanceLanguage: (process.env.YOUTUBE_RELEVANCE_LANGUAGE ?? 'en').trim(),
-    dailyQuotaBudget: readInt(process.env.YOUTUBE_DAILY_QUOTA_BUDGET, 9000),
-    maxUnitsPerRequest: readInt(process.env.YOUTUBE_MAX_UNITS_PER_REQUEST, 110),
-    allowSearchForRelated: readBool(process.env.ALLOW_SEARCH_FOR_RELATED, true),
-  },
-  cache: {
-    driver: readCacheDriver(),
-    memoryMaxEntries: readInt(process.env.CACHE_MEMORY_MAX_ENTRIES, 500),
-    redis: readRedisRest(),
-    ttl: {
-      search: readInt(process.env.CACHE_TTL_SEARCH, 1800),
-      trending: readInt(process.env.CACHE_TTL_TRENDING, 900),
-      video: readInt(process.env.CACHE_TTL_VIDEO, 1800),
-      channel: readInt(process.env.CACHE_TTL_CHANNEL, 3600),
-      static: readInt(process.env.CACHE_TTL_STATIC, 86400),
-    },
-    staleGrace: readInt(process.env.CACHE_STALE_GRACE, 86400),
-  },
+  databaseUrl: (process.env.DATABASE_URL ?? '').trim(),
+  supabaseUrl: (process.env.SUPABASE_URL ?? '').trim().replace(/\/+$/, ''),
+  supabasePublishableKey: (process.env.SUPABASE_PUBLISHABLE_KEY ?? '').trim(),
+  supabaseSecretKey: (process.env.SUPABASE_SECRET_KEY ?? '').trim(),
+  adminPassword: (process.env.ADMIN_PASSWORD ?? '').trim() || 'admin123',
+  cronSecret: (process.env.CRON_SECRET ?? '').trim(),
+  browserlessBase: (process.env.BROWSERLESS_BASE_URL ?? 'https://production-sfo.browserless.io').trim().replace(/\/+$/, ''),
+  browserlessTimeoutMs: readInt(process.env.BROWSERLESS_TIMEOUT_MS, 110000),
+  seedBrowserlessKey: (process.env.BROWSERLESS_SEED_KEY ?? '').trim(),
+  autoScrape: readBool(process.env.AUTO_SCRAPE, true),
+  galleryBucket: (process.env.SUPABASE_GALLERY_BUCKET ?? 'velvet-gallery').trim(),
+  coversBucket: (process.env.SUPABASE_COVERS_BUCKET ?? 'velvet-covers').trim(),
 } as const;
 
-/** Safe to reference from client components — these are inlined at build time. */
 export const publicEnv = {
-  siteUrl: process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000',
+  siteUrl: (process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000').replace(/\/+$/, ''),
   siteName: process.env.NEXT_PUBLIC_SITE_NAME ?? 'Velvet',
 } as const;
 
-/** True when the app has enough configuration to talk to YouTube. */
-export const isYouTubeConfigured = serverEnv.youtube.apiKey.length > 0;
+export function isDatabaseConfigured(): boolean {
+  return serverEnv.databaseUrl.length > 0;
+}
+
+export function isSupabaseConfigured(): boolean {
+  return Boolean(serverEnv.supabaseUrl && serverEnv.supabasePublishableKey && serverEnv.supabaseSecretKey);
+}

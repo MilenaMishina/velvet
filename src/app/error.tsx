@@ -1,51 +1,11 @@
 'use client';
 
-import { RotateCcw, TriangleAlert } from 'lucide-react';
-import Link from 'next/link';
-import * as React from 'react';
-
-import { Button } from '@/components/ui/button';
-import { routes } from '@/lib/routes';
-
-/**
- * Route error boundary.
- *
- * Shows a recoverable message and logs the digest — never the raw stack, which can
- * leak internals. A source being unreachable is handled far earlier (the sync simply
- * records it against `sync_runs`), so reaching here means something genuinely
- * unexpected happened.
- */
-export default function RouteError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
-  React.useEffect(() => {
-    console.error('[route] unhandled error', error.digest ?? error.message);
-  }, [error]);
-
+export default function ErrorPage({ reset }: { error: Error & { digest?: string }; reset: () => void }) {
   return (
-    <div className="panel mx-auto max-w-lg rounded-card px-6 py-14 text-center shadow-card">
-      <span className="mx-auto grid size-12 place-items-center rounded-full bg-danger/15 text-danger">
-        <TriangleAlert className="size-5" aria-hidden />
-      </span>
-
-      <h1 className="mt-5 font-display text-xl font-bold tracking-[-0.02em]">That didn’t load</h1>
-      <p className="mt-2 text-sm leading-relaxed text-foreground-muted">
-        Something broke while rendering this page. Trying again usually fixes it.
-      </p>
-
-      <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
-        <Button variant="primary" size="md" pill onClick={reset}>
-          <RotateCcw aria-hidden />
-          Try again
-        </Button>
-        <Button variant="outline" size="md" pill asChild>
-          <Link href={routes.home}>Back to the feed</Link>
-        </Button>
-      </div>
-
-      {error.digest ? (
-        <p className="mt-5 text-2xs text-foreground-subtle">
-          Reference: <code>{error.digest}</code>
-        </p>
-      ) : null}
+    <div className="mx-auto flex min-h-[60vh] max-w-md flex-col items-center justify-center px-4 text-center">
+      <h1 className="font-display text-2xl font-extrabold">Something broke on our side</h1>
+      <p className="mt-2 text-sm text-foreground-muted">The page could not load. Try again in a moment.</p>
+      <button onClick={() => reset()} className="signal-gradient mt-6 rounded-pill px-6 py-2.5 text-sm font-extrabold text-primary-foreground shadow-glow">Try again</button>
     </div>
   );
 }

@@ -1,17 +1,12 @@
-import { redirect } from 'next/navigation';
+import { NextResponse } from 'next/server';
+import type { NextRequest } from 'next/server';
 
-import { randomVideoId } from '@/lib/tube/db';
+import { randomPostId } from '@/lib/queries';
 
 export const dynamic = 'force-dynamic';
 
-/**
- * "Surprise me".
- *
- * A redirect rather than a client shuffle so the destination is a real URL the
- * visitor can share or go back to. `no-store` per visitor — otherwise the first
- * random pick would be cached and everyone would land on the same scene.
- */
-export function GET() {
-  const id = randomVideoId();
-  redirect(id ? `/videos/${id}` : '/videos');
+export async function GET(request: NextRequest) {
+  const site = request.nextUrl.searchParams.get('site') || undefined;
+  const id = await randomPostId(site);
+  return NextResponse.redirect(new URL(id ? `/watch/${id}` : '/', request.url));
 }

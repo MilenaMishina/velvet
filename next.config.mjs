@@ -1,26 +1,20 @@
 /**
  * Next.js configuration.
  *
- * The tube surfaces scrape-indexed videos from partner sites, so the CSP allows
- * any https: host for images, media and frames — thumbnails and embedded players
- * are loaded straight from the source CDNs (never re-hosted by us).
+ * Velvet is an index: posters and video files load straight from the source CDNs
+ * and Supabase Storage, so the CSP allows https: for images, media and frames.
  */
 
-const isDev = process.env.NODE_ENV !== 'production';
-
-/** CSP tuned for scraped embeds (source CDNs) + the YouTube embed + ad iframes. */
 const csp = [
   "default-src 'self'",
   "base-uri 'self'",
   "form-action 'self'",
   "object-src 'none'",
   "frame-ancestors 'self'",
-  // Source player bundles, ad networks and the YouTube IFrame API.
-  `script-src 'self' 'unsafe-inline' 'unsafe-eval' https:`,
+  "script-src 'self' 'unsafe-inline' 'unsafe-eval' https:",
   "style-src 'self' 'unsafe-inline' https:",
-  "font-src 'self' data: https://fonts.gstatic.com",
+  "font-src 'self' data:",
   "img-src 'self' data: blob: https:",
-  // Direct mp4/HLS from source CDNs (e.g. aznude) plus YouTube's player.
   "media-src 'self' blob: https:",
   "frame-src 'self' https:",
   "child-src 'self' https:",
@@ -32,14 +26,10 @@ const csp = [
 const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
-  images: {
-    // Thumbnails come from source CDNs (we never copy them) plus Google's hosts
-    // for the legacy YouTube surfaces.
-    remotePatterns: [
-      { protocol: 'https', hostname: '**' },
-    ],
-    formats: ['image/avif', 'image/webp'],
-    minimumCacheTTL: 60 * 60,
+  images: { unoptimized: true },
+  experimental: {
+    // pg uses Node built-ins (fs, net); keep it out of the bundle.
+    serverComponentsExternalPackages: ['pg'],
   },
   async headers() {
     return [

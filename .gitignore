@@ -46,3 +46,11 @@ adsterra*.txt
 
 # agent tooling metadata
 /.freebuff/
+
+# local tooling / scratch shipped in workspace but not part of the app
+/php-site/
+/screenshots/
+/juicyads.txt
+/.env.local
+/data/
+/.tmp/

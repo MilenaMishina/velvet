@@ -1,0 +1,136 @@
+'use client';
+
+import Link from 'next/link';
+import { usePathname, useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
+import { Flame, Heart, LayoutGrid, LogIn, LogOut, Radio, Search, Shuffle, Sparkles, TrendingUp, User } from 'lucide-react';
+
+import { ThemeSwitcher } from '@/components/layout/ThemeSwitcher';
+import { cn } from '@/lib/utils';
+
+interface Me { id: string; email: string; displayName: string; role: string }
+
+const NAV = [
+  { label: 'Sites', href: '/', icon: LayoutGrid },
+  { label: 'Trending', href: '/trending', icon: TrendingUp },
+  { label: 'Gallery', href: '/gallery', icon: Sparkles },
+  { label: 'Live', href: '/live', icon: Radio },
+] as const;
+
+export function Navbar() {
+  const pathname = usePathname();
+  const router = useRouter();
+  const [q, setQ] = useState('');
+  const [me, setMe] = useState<Me | null>(null);
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    fetch('/api/auth/me', { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((j) => { if (alive) { setMe(j?.data?.user ?? null); setReady(true); } })
+      .catch(() => { if (alive) setReady(true); });
+    return () => { alive = false; };
+  }, [pathname]);
+
+  const isActive = (href: string) => (href === '/' ? pathname === '/' : pathname === href || pathname.startsWith(href + '/'));
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const term = q.trim();
+    if (term) router.push(`/search?q=${encodeURIComponent(term)}`);
+  };
+
+  const logout = async () => {
+    await fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
+    setMe(null);
+    router.refresh();
+  };
+
+  return (
+    <header className="nav-surface fixed inset-x-0 top-0 z-50 h-16 border-b border-line">
+      <div className="signal-gradient absolute inset-x-0 bottom-[-1px] h-px opacity-70" aria-hidden />
+      <div className="mx-auto flex h-full max-w-[1720px] items-center gap-3 px-4 sm:px-6 lg:px-8">
+        <Link href="/" className="group flex shrink-0 items-center gap-2.5" aria-label="Velvet home">
+          <span className="signal-gradient grid size-9 place-items-center rounded-control shadow-glow transition-transform duration-300 group-hover:-rotate-6">
+            <Flame className="size-[1.1rem] text-primary-foreground" aria-hidden />
+          </span>
+          <span className="hidden font-display text-[1.35rem] font-extrabold leading-none tracking-[-0.04em] sm:block">
+            Velvet
+          </span>
+        </Link>
+
+        <nav aria-label="Primary" className="hidden items-center gap-1 md:flex">
+          {NAV.map((item) => {
+            const Icon = item.icon;
+            const active = isActive(item.href);
+            return (
+              <Link key={item.href} href={item.href} aria-current={active ? 'page' : undefined} className={cn('inline-flex items-center gap-1.5 rounded-pill px-3 py-2 text-[0.78rem] font-semibold transition-colors', active ? 'bg-surface-raised text-foreground' : 'text-foreground-muted hover:text-foreground')}>
+                <Icon className="size-3.5" aria-hidden />
+                {item.label}
+              </Link>
+            );
+          })}
+        </nav>
+
+        <form onSubmit={submit} className="mx-auto flex min-w-0 max-w-md flex-1 justify-center" role="search">
+          <label className="panel flex h-10 w-full items-center gap-2 rounded-pill px-4 focus-within:border-primary/60">
+            <Search className="size-4 shrink-0 text-foreground-subtle" aria-hidden />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search titles, models, tags…" aria-label="Search" className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-foreground-subtle" />
+          </label>
+        </form>
+
+        <Link href="/random" prefetch={false} aria-label="Random" title="Take me somewhere random" className="hidden size-9 shrink-0 place-items-center rounded-full text-foreground-muted transition-colors hover:bg-surface-raised hover:text-primary sm:grid">
+          <Shuffle className="size-4" aria-hidden />
+        </Link>
+        <ThemeSwitcher className="hidden sm:grid" />
+
+        {ready && me ? (
+          <div className="flex shrink-0 items-center gap-1">
+            <Link href="/likes" title="Liked" className="grid size-9 place-items-center rounded-full text-foreground-muted transition-colors hover:bg-surface-raised hover:text-primary" aria-label="Liked posts">
+              <Heart className="size-4" aria-hidden />
+            </Link>
+            <span className="hidden items-center gap-1.5 rounded-pill border border-line px-3 py-1.5 text-xs font-semibold text-foreground-muted lg:inline-flex">
+              <User className="size-3.5" aria-hidden />
+              {me.displayName}
+            </span>
+            <button type="button" onClick={logout} title="Sign out" aria-label="Sign out" className="grid size-9 place-items-center rounded-full text-foreground-muted transition-colors hover:bg-surface-raised hover:text-foreground">
+              <LogOut className="size-4" aria-hidden />
+            </button>
+          </div>
+        ) : ready ? (
+          <Link href="/login" className="inline-flex shrink-0 items-center gap-1.5 rounded-pill border border-line px-3.5 py-2 text-xs font-bold transition-colors hover:border-primary/60 hover:text-primary">
+            <LogIn className="size-3.5" aria-hidden />
+            <span className="hidden sm:inline">Sign in</span>
+          </Link>
+        ) : (
+          <div className="h-9 w-20 shrink-0" aria-hidden />
+        )}
+      </div>
+    </header>
+  );
+}
+
+export function MobileBottomNav() {
+  const pathname = usePathname();
+  const items = [
+    { label: 'Sites', href: '/', icon: LayoutGrid },
+    { label: 'Trending', href: '/trending', icon: TrendingUp },
+    { label: 'Gallery', href: '/gallery', icon: Sparkles },
+    { label: 'Live', href: '/live', icon: Radio },
+  ];
+  return (
+    <nav aria-label="Mobile" className="nav-surface fixed inset-x-0 bottom-0 z-50 grid grid-cols-4 border-t border-line md:hidden">
+      {items.map((it) => {
+        const Icon = it.icon;
+        const active = it.href === '/' ? pathname === '/' : pathname.startsWith(it.href);
+        return (
+          <Link key={it.href} href={it.href} className={cn('flex flex-col items-center gap-0.5 py-2.5 text-[0.62rem] font-bold', active ? 'text-primary' : 'text-foreground-subtle')}>
+            <Icon className="size-4" aria-hidden />
+            {it.label}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}

@@ -1,91 +1,42 @@
-import { SearchX } from 'lucide-react';
 import type { Metadata } from 'next';
+import Link from 'next/link';
+import { Search } from 'lucide-react';
 
-import { EmptyState } from '@/components/feedback/empty-state';
-import { SetupNotice } from '@/components/feedback/setup-notice';
-import { PageHeader } from '@/components/layout/page-header';
-import { SearchFilterBar } from '@/components/search/filter-bar';
-import { InfiniteVideoFeed } from '@/components/video/infinite-video-feed';
-import { parseDuration, parseOrder, parseSearchTerm, parseUploadWindow } from '@/lib/api/params';
-import { loadFeed } from '@/lib/api/server-feed';
-import { isYouTubeConfigured } from '@/lib/env';
-import { formatExactNumber } from '@/lib/format';
-import { searchVideos } from '@/lib/youtube/service';
+import { PostFeed } from '@/components/PostFeed';
+import { listCategories, listPosts, listSitesWithCounts } from '@/lib/queries';
 
-interface SearchPageProps {
-  searchParams: { q?: string; order?: string; duration?: string; uploaded?: string };
-}
-
-/** Query-driven and cache-governed — always rendered per request. */
+export const metadata: Metadata = { title: 'Search' };
 export const dynamic = 'force-dynamic';
 
-export function generateMetadata({ searchParams }: SearchPageProps): Metadata {
-  const q = parseSearchTerm(searchParams.q);
-  return {
-    title: q ? `“${q}”` : 'Search',
-    // Result pages are ephemeral and query-driven: no value in indexing them.
-    robots: { index: false, follow: true },
-  };
-}
-
-/**
- * Search results.
- *
- * Filters live in the URL, so this page is a pure function of its params — which
- * is what lets the 100-unit `search.list` call be cached per query+filter+page and
- * shared between visitors.
- */
-export default async function SearchPage({ searchParams }: SearchPageProps) {
-  const q = parseSearchTerm(searchParams.q);
-  const order = parseOrder(searchParams.order);
-  const duration = parseDuration(searchParams.duration);
-  const uploaded = parseUploadWindow(searchParams.uploaded);
-
-  if (!isYouTubeConfigured) return <SetupNotice />;
-
-  if (!q) {
-    return (
-      <div className="space-y-8">
-        <PageHeader title="Search" description="Look for a creator, a topic, or a mood." />
-        <EmptyState
-          title="What are you in the mood for?"
-          description="Try “lofi study beats”, “rust tutorial”, or a channel name. Filters for length, upload date and sort order appear once you search."
-        />
-      </div>
-    );
-  }
-
-  const query = { q, order, duration, uploaded };
-  const feed = await loadFeed(() => searchVideos(query));
-  const total = feed.totalResults;
-
+export default async function SearchPage({ searchParams }: { searchParams: { q?: string; sort?: string; site?: string } }) {
+  const q = (searchParams.q || '').trim();
+  const sort = (['newest', 'trending', 'viewed', 'liked', 'oldest'].includes(searchParams.sort || '') ? searchParams.sort : 'newest') as 'newest' | 'trending' | 'viewed' | 'liked' | 'oldest';
+  const [page, cats, sites] = await Promise.all([
+    q ? listPosts({ q: q.split(',')[0]?.trim(), sort, page: 1, perPage: 24 }) : Promise.resolve(null),
+    listCategories(18),
+    listSitesWithCounts(),
+  ]);
   return (
-    <div className="space-y-7">
-      <PageHeader
-        eyebrow={<>Search</>}
-        title={`“${q}”`}
-        description={
-          total && total > 0
-            ? `About ${formatExactNumber(total)} matching videos. Only embeddable results are shown.`
-            : undefined
-        }
-      />
+    <div className="mx-auto max-w-[1720px] px-4 py-10 sm:px-6 lg:px-8">
+      <h1 className="inline-flex items-center gap-2.5 font-display text-3xl font-extrabold tracking-[-0.04em] sm:text-5xl">
+        <Search className="size-7 text-primary" aria-hidden /> Search
+      </h1>
+      {q ? <p className="mt-2 text-foreground-muted">Results for <span className="font-semibold text-foreground">“{q}”</span>{page ? ` · ${page.total} posts` : ''}</p> : <p className="mt-2 text-foreground-muted">Search titles, models and categories — or start from a tag below.</p>}
 
-      <SearchFilterBar q={q} order={order} duration={duration} uploaded={uploaded} />
-
-      <InfiniteVideoFeed
-        source={{ kind: 'search', query }}
-        initialItems={feed.items}
-        initialPageToken={feed.nextPageToken}
-        initialMeta={feed.meta}
-        emptyState={
-          <EmptyState
-            icon={SearchX}
-            title={`No results for “${q}”`}
-            description="Try fewer words, check the spelling, or relax the filters — length and upload-date filters can be strict."
-          />
-        }
-      />
+      {!q ? (
+        <div className="mt-8 space-y-6">
+          <div className="flex flex-wrap gap-2">
+            {sites.filter((s) => s.enabled).map((s) => <Link key={s.id} href={`/s/${s.id}`} className="chip">{s.name}</Link>)}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {cats.map((c) => <Link key={c.slug} href={`/search?q=${encodeURIComponent(c.label)}`} className="chip">{c.label} <span className="opacity-60">{c.count}</span></Link>)}
+          </div>
+        </div>
+      ) : (
+        <div className="mt-8">
+          <PostFeed key={`${q}:${sort}`} initial={page!} query={{ q: q.split(',')[0]?.trim(), sort, perPage: 24 }} empty={<p className="rounded-card border border-line bg-surface p-6 text-sm text-foreground-muted">Nothing matched “{q}”. Try a shorter term.</p>} />
+        </div>
+      )}
     </div>
   );
 }

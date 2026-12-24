@@ -1,0 +1,5 @@
+import type { Metadata } from 'next';
+export const metadata: Metadata = { title: 'Terms of service' };
+export default function TermsPage() {
+  return (<><h1>Terms of service</h1><p>Velvet is an index of adult content published by third-party sites. By using Velvet you confirm you are at least 18 years old (or the age of majority in your jurisdiction) and that viewing adult material is legal where you are.</p><h2>What Velvet is</h2><p>Velvet lists titles, posters, descriptions and player links discovered on partner sites. Videos and photos are streamed from the publishers’ own servers; nothing is copied or re-hosted by Velvet.</p><h2>Acceptable use</h2><ul><li>Do not use Velvet for anything unlawful.</li><li>Do not attempt to disrupt the service or scrape it at abusive rates.</li><li>Accounts are personal; keep your password private.</li></ul><h2>Content</h2><p>Titles and metadata belong to their respective publishers. If you believe a listing is wrong or infringing, use the DMCA page and we will act promptly.</p></>);
+}

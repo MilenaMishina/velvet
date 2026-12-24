@@ -1,0 +1,356 @@
+import { ensureBooted } from '@/lib/boot';
+import { many, one, query } from '@/lib/db';
+import { ensureSites } from '@/lib/scraper/sites';
+
+export interface SiteInfo {
+  id: string;
+  name: string;
+  domain: string;
+  baseUrl: string;
+  tagline: string | null;
+  description: string | null;
+  logoUrl: string | null;
+  accent: string;
+  accent2: string;
+  enabled: boolean;
+  position: number;
+  aspectRatio: number;
+  postCount: number;
+  videoCount: number;
+  todayCount: number;
+  lastScrapedAt: string | null;
+}
+
+export interface PostMedia {
+  id: string;
+  kind: 'video' | 'iframe';
+  embedUrl: string;
+  videoUrl: string | null;
+  host: string;
+  thumbnailUrl: string | null;
+  durationSeconds: number | null;
+}
+
+export interface PostCard {
+  id: string;
+  siteId: string;
+  siteName: string;
+  siteAccent: string;
+  slug: string;
+  url: string;
+  kind: string;
+  title: string;
+  description: string | null;
+  thumbnailUrl: string | null;
+  mediaCount: number;
+  media: PostMedia[];
+  categories: string[];
+  views: number;
+  likes: number;
+  publishedAt: string | null;
+  scrapedAt: string;
+  aspectRatio: number;
+  pinnedAt: string | null;
+}
+
+export interface GalleryItem {
+  id: string;
+  title: string | null;
+  caption: string | null;
+  imageUrl: string;
+  storagePath: string | null;
+  position: number;
+  status: string;
+  createdAt: string;
+}
+
+type Row = Record<string, unknown>;
+
+function rowToPost(r: Row, siteAccent = '#FF3D7F'): PostCard {
+  const media = (Array.isArray(r.media) ? r.media : []) as PostMedia[];
+  return {
+    id: String(r.id),
+    siteId: String(r.site_id),
+    siteName: String(r.site_name ?? r.site_id),
+    siteAccent: String(r.site_accent ?? siteAccent),
+    slug: String(r.slug),
+    url: String(r.url),
+    kind: String(r.kind ?? 'post'),
+    title: String(r.title),
+    description: r.description == null ? null : String(r.description),
+    thumbnailUrl: r.thumbnail_url == null ? null : String(r.thumbnail_url),
+    mediaCount: Number(r.media_count ?? media.length),
+    media,
+    categories: (Array.isArray(r.categories) ? r.categories : []).map(String),
+    views: Number(r.views ?? 0),
+    likes: Number(r.likes ?? 0),
+    publishedAt: r.published_at ? new Date(String(r.published_at)).toISOString() : null,
+    scrapedAt: r.scraped_at ? new Date(String(r.scraped_at)).toISOString() : new Date().toISOString(),
+    aspectRatio: Number(r.site_aspect ?? 0.75),
+    pinnedAt: r.pinned_at ? new Date(String(r.pinned_at)).toISOString() : null,
+  };
+}
+
+const POST_SELECT = `
+  p.id, p.site_id, p.slug, p.url, p.kind, p.title, p.description, p.thumbnail_url, p.images, p.media, p.media_count,
+  p.categories, p.views, p.likes, p.published_at, p.scraped_at, p.pinned_at,
+  s.name AS site_name, s.accent AS site_accent, s.aspect_ratio AS site_aspect
+  FROM posts p JOIN sites s ON s.id = p.site_id
+`;
+
+export async function listSitesWithCounts(): Promise<SiteInfo[]> {
+  await ensureBooted();
+  await ensureSites();
+  const rows = await many<Row>(`
+    SELECT s.id, s.name, s.domain, s.base_url, s.tagline, s.description, s.logo_url, s.accent, s.accent_2, s.enabled, s.position, s.aspect_ratio,
+           s.last_scraped_at::text AS last_scraped_at,
+           COALESCE(c.total, 0)::int AS post_count,
+           COALESCE(c.videos, 0)::int AS video_count,
+           COALESCE(c.today, 0)::int AS today_count
+    FROM sites s
+    LEFT JOIN LATERAL (
+      SELECT COUNT(*) AS total,
+             COALESCE(SUM(GREATEST(p.media_count, 1)), 0) AS videos,
+             COUNT(*) FILTER (WHERE COALESCE(p.published_at, p.scraped_at) >= NOW() - INTERVAL '24 hours') AS today
+      FROM posts p WHERE p.site_id = s.id AND p.status = 'published'
+    ) c ON TRUE
+    ORDER BY s.position ASC, s.name ASC
+  `);
+  return rows.map((r) => ({
+    id: String(r.id), name: String(r.name), domain: String(r.domain), baseUrl: String(r.base_url),
+    tagline: r.tagline == null ? null : String(r.tagline), description: r.description == null ? null : String(r.description),
+    logoUrl: r.logo_url == null ? null : String(r.logo_url), accent: String(r.accent), accent2: String(r.accent_2),
+    enabled: Boolean(r.enabled), position: Number(r.position), aspectRatio: Number(r.aspect_ratio),
+    postCount: Number(r.post_count), videoCount: Number(r.video_count), todayCount: Number(r.today_count),
+    lastScrapedAt: r.last_scraped_at == null ? null : String(r.last_scraped_at),
+  }));
+}
+
+export async function getSite(id: string): Promise<SiteInfo | null> {
+  const all = await listSitesWithCounts();
+  return all.find((s) => s.id === id) ?? null;
+}
+
+export type SortKey = 'newest' | 'trending' | 'liked' | 'viewed' | 'oldest';
+
+const ORDER_BY: Record<SortKey, string> = {
+  newest: `COALESCE(p.published_at, p.scraped_at) DESC NULLS LAST, p.scraped_at DESC`,
+  oldest: `COALESCE(p.published_at, p.scraped_at) ASC NULLS FIRST`,
+  viewed: `p.views DESC, COALESCE(p.published_at, p.scraped_at) DESC`,
+  liked: `p.likes DESC, COALESCE(p.published_at, p.scraped_at) DESC`,
+  // Trending today: views in the last 24h and likes weighted, falling back to lifetime views velocity.
+  trending: `(COALESCE(t.v24, 0) * 6 + COALESCE(t.l24, 0) * 10 + COALESCE(t.v7, 0) * 0.5 + LEAST(p.views, 50) * 0.05) DESC, COALESCE(p.published_at, p.scraped_at) DESC`,
+};
+
+export interface ListPostsParams {
+  siteId?: string;
+  q?: string;
+  category?: string;
+  sort?: SortKey;
+  page?: number;
+  perPage?: number;
+  excludePinned?: boolean;
+  kind?: 'video' | 'gallery';
+}
+
+export interface PostPage {
+  items: PostCard[];
+  total: number;
+  page: number;
+  perPage: number;
+  hasMore: boolean;
+}
+
+export async function listPosts(params: ListPostsParams = {}): Promise<PostPage> {
+  await ensureBooted();
+  const page = Math.max(1, params.page ?? 1);
+  const perPage = Math.min(60, Math.max(1, params.perPage ?? 24));
+  const sort: SortKey = params.sort ?? 'newest';
+  const where: string[] = [`p.status = 'published'`];
+  const values: unknown[] = [];
+  const add = (v: unknown) => { values.push(v); return `$${values.length}`; };
+  if (params.siteId) where.push(`p.site_id = ${add(params.siteId)}`);
+  if (params.category) where.push(`p.category_slugs ? ${add(params.category)}`);
+  if (params.kind) where.push(`p.kind = ${add(params.kind)}`);
+  if (params.excludePinned) where.push(`p.pinned_at IS NULL`);
+  if (params.q) {
+    const like = add(`%${params.q.replace(/[%_]/g, ' ')}%`);
+    where.push(`(p.title ILIKE ${like} OR COALESCE(p.description,'') ILIKE ${like} OR p.categories::text ILIKE ${like})`);
+  }
+  const whereSql = `WHERE ${where.join(' AND ')}`;
+
+  // Engagement buckets for the trending score (today = last 24h, week = last 7d).
+  const trendingJoin = sort === 'trending' ? `
+    LEFT JOIN LATERAL (
+      SELECT
+        (SELECT COUNT(*) FROM post_views v WHERE v.post_id = p.id AND v.created_at >= NOW() - INTERVAL '24 hours') AS v24,
+        (SELECT COUNT(*) FROM likes l WHERE l.post_id = p.id AND l.created_at >= NOW() - INTERVAL '24 hours') AS l24,
+        (SELECT COUNT(*) FROM post_views v WHERE v.post_id = p.id AND v.created_at >= NOW() - INTERVAL '7 days') AS v7
+    ) t ON TRUE` : '';
+
+  const totalRow = await one<{ n: number }>(`SELECT COUNT(*)::int AS n FROM posts p ${whereSql}`, values);
+  const total = totalRow?.n ?? 0;
+  const limit = add(perPage);
+  const offset = add((page - 1) * perPage);
+  const rows = await many<Row>(
+    `SELECT ${POST_SELECT} ${trendingJoin} ${whereSql} ORDER BY ${ORDER_BY[sort]} LIMIT ${limit} OFFSET ${offset}`,
+    values,
+  );
+  return { items: rows.map((r) => rowToPost(r)), total, page, perPage, hasMore: page * perPage < total };
+}
+
+export async function getPostById(id: string): Promise<(PostCard & { postDescription: string | null; siteDomain: string }) | null> {
+  await ensureBooted();
+  const r = await one<Row>(
+    `SELECT p.id, p.site_id, p.slug, p.url, p.kind, p.title, p.description, p.thumbnail_url, p.images, p.media, p.media_count,
+       p.categories, p.views, p.likes, p.published_at, p.scraped_at, p.pinned_at,
+       s.name AS site_name, s.accent AS site_accent, s.aspect_ratio AS site_aspect,
+       p.post_description, s.domain AS site_domain, s.base_url AS site_base
+     FROM posts p JOIN sites s ON s.id = p.site_id WHERE p.id = $1`,
+    [id],
+  );
+  if (!r) return null;
+  const base = rowToPost(r);
+  return { ...base, postDescription: r.post_description == null ? null : String(r.post_description), siteDomain: String(r.site_domain) };
+}
+
+export async function relatedPosts(post: PostCard, limit = 8): Promise<PostCard[]> {
+  const rows = await many<Row>(
+    `SELECT ${POST_SELECT}
+     WHERE p.status = 'published' AND p.id <> $1 AND (p.site_id = $2 OR p.categories ?| $3::text[])
+     ORDER BY (p.site_id = $2) DESC, COALESCE(p.published_at, p.scraped_at) DESC LIMIT $4`,
+    [post.id, post.siteId, post.categories.slice(0, 8), limit],
+  );
+  return rows.map((r) => rowToPost(r));
+}
+
+export async function getPinned(limit = 6): Promise<PostCard[]> {
+  const rows = await many<Row>(`SELECT ${POST_SELECT} WHERE p.status = 'published' AND p.pinned_at IS NOT NULL ORDER BY p.pinned_at DESC LIMIT $1`, [limit]);
+  return rows.map((r) => rowToPost(r));
+}
+
+export interface HomeData {
+  sites: SiteInfo[];
+  trending: PostCard[];
+  newest: PostCard[];
+  pinned: PostCard[];
+  stats: { posts: number; videos: number; sites: number; today: number };
+}
+
+export async function getHomeData(): Promise<HomeData> {
+  const [sites, trending, newest, pinned, statRow] = await Promise.all([
+    listSitesWithCounts(),
+    listPosts({ sort: 'trending', perPage: 10, page: 1 }),
+    listPosts({ sort: 'newest', perPage: 18, page: 1, excludePinned: true }),
+    getPinned(6),
+    one<{ posts: number; videos: number; today: number }>(`
+      SELECT COUNT(*)::int AS posts, COALESCE(SUM(GREATEST(media_count, 1)), 0)::int AS videos,
+             COUNT(*) FILTER (WHERE COALESCE(published_at, scraped_at) >= NOW() - INTERVAL '24 hours')::int AS today
+      FROM posts WHERE status = 'published'`),
+  ]);
+  return {
+    sites,
+    trending: trending.items,
+    newest: newest.items,
+    pinned,
+    stats: { posts: statRow?.posts ?? 0, videos: statRow?.videos ?? 0, sites: sites.filter((s) => s.enabled).length, today: statRow?.today ?? 0 },
+  };
+}
+
+/** "Trending today" board — ranked by engagement in the last 24h, falling back to velocity. */
+export async function getTrendingToday(limit = 30): Promise<PostCard[]> {
+  const res = await listPosts({ sort: 'trending', perPage: limit, page: 1 });
+  return res.items;
+}
+
+export async function listCategories(limit = 40, siteId?: string): Promise<Array<{ slug: string; label: string; count: number }>> {
+  const rows = await many<{ slug: string; label: string; n: number }>(`
+    SELECT s.slug, COALESCE(MAX(s.label), s.slug) AS label, COUNT(*)::int AS n FROM (
+      SELECT jsonb_array_elements_text(p.category_slugs) AS slug,
+             p.categories->>(ord - 1) AS label
+      FROM posts p, generate_series(1, jsonb_array_length(p.category_slugs)) AS ord
+      WHERE p.status = 'published' ${siteId ? `AND p.site_id = $2` : ''}
+    ) s
+    WHERE s.label IS NOT NULL
+    GROUP BY s.slug ORDER BY n DESC LIMIT $1`,
+    siteId ? [limit, siteId] : [limit],
+  );
+  return rows.map((r) => ({ slug: r.slug, label: r.label, count: r.n }));
+}
+
+export async function listGallery(onlyPublished = true): Promise<GalleryItem[]> {
+  await ensureBooted();
+  const rows = await many<Row>(`SELECT id, title, caption, image_url, storage_path, position, status, created_at::text AS created_at FROM gallery_items ${onlyPublished ? `WHERE status = 'published'` : ''} ORDER BY position ASC, created_at DESC`);
+  return rows.map((r) => ({
+    id: String(r.id), title: r.title == null ? null : String(r.title), caption: r.caption == null ? null : String(r.caption),
+    imageUrl: String(r.image_url), storagePath: r.storage_path == null ? null : String(r.storage_path),
+    position: Number(r.position ?? 0), status: String(r.status ?? 'published'), createdAt: String(r.created_at),
+  }));
+}
+
+/** Count a view once the player has been watched for >= 5 seconds (called from the view beacon). */
+export async function recordView(postId: string, viewerKey: string): Promise<{ counted: boolean; views: number }> {
+  const r = await one<{ post_id: string }>(
+    `INSERT INTO post_views (post_id, viewer_key) VALUES ($1, $2)
+     ON CONFLICT (post_id, viewer_key, day) DO NOTHING RETURNING post_id`, [postId, viewerKey]);
+  if (r) {
+    const updated = await one<{ views: number }>(`UPDATE posts SET views = views + 1 WHERE id = $1 RETURNING views`, [postId]);
+    return { counted: true, views: updated?.views ?? 0 };
+  }
+  const cur = await one<{ views: number }>(`SELECT views FROM posts WHERE id = $1`, [postId]);
+  return { counted: false, views: cur?.views ?? 0 };
+}
+
+export async function toggleLike(postId: string, userId: string): Promise<{ liked: boolean; likes: number }> {
+  const existing = await one<{ post_id: string }>(`SELECT post_id FROM likes WHERE post_id = $1 AND user_id = $2`, [postId, userId]);
+  if (existing) {
+    await query(`DELETE FROM likes WHERE post_id = $1 AND user_id = $2`, [postId, userId]);
+    const r = await one<{ likes: number }>(`UPDATE posts SET likes = GREATEST(likes - 1, 0) WHERE id = $1 RETURNING likes`, [postId]);
+    return { liked: false, likes: r?.likes ?? 0 };
+  }
+  await query(`INSERT INTO likes (post_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [postId, userId]);
+  const r = await one<{ likes: number }>(`UPDATE posts SET likes = likes + 1 WHERE id = $1 RETURNING likes`, [postId]);
+  return { liked: true, likes: r?.likes ?? 0 };
+}
+
+export async function likedPostIds(userId: string): Promise<Set<string>> {
+  const rows = await many<{ post_id: string }>(`SELECT post_id FROM likes WHERE user_id = $1`, [userId]);
+  return new Set(rows.map((r) => r.post_id));
+}
+
+export async function listLikedPosts(userId: string, limit = 60): Promise<PostCard[]> {
+  await ensureBooted();
+  const rows = await many<Row>(
+    `SELECT ${POST_SELECT} JOIN likes l ON l.post_id = p.id AND l.user_id = $1 ORDER BY l.created_at DESC LIMIT $2`,
+    [userId, limit],
+  );
+  return rows.map((r) => rowToPost(r));
+}
+
+export async function randomPostId(siteId?: string): Promise<string | null> {
+  const r = siteId
+    ? await one<{ id: string }>(`SELECT id FROM posts WHERE status = 'published' AND site_id = $1 ORDER BY RANDOM() LIMIT 1`, [siteId])
+    : await one<{ id: string }>(`SELECT id FROM posts WHERE status = 'published' ORDER BY RANDOM() LIMIT 1`);
+  return r?.id ?? null;
+}
+
+export interface AdminStats {
+  posts: number; videos: number; sites: number; users: number; views: number; likes: number; gallery: number; today: number; scraped24h: number;
+}
+
+export async function adminStats(): Promise<AdminStats> {
+  const [p, g] = await Promise.all([
+    one<{ posts: number; videos: number; views: number; likes: number; today: number; scraped24h: number }>(`
+      SELECT COUNT(*)::int AS posts, COALESCE(SUM(GREATEST(media_count, 1)), 0)::int AS videos,
+             COALESCE(SUM(views), 0)::int AS views, COALESCE(SUM(likes), 0)::int AS likes,
+             COUNT(*) FILTER (WHERE COALESCE(published_at, scraped_at) >= NOW() - INTERVAL '24 hours')::int AS today,
+             COUNT(*) FILTER (WHERE scraped_at >= NOW() - INTERVAL '24 hours')::int AS scraped24h
+      FROM posts WHERE status = 'published'`),
+    one<{ n: number }>(`SELECT COUNT(*)::int AS n FROM gallery_items`),
+  ]);
+  const s = await one<{ n: number }>(`SELECT COUNT(*)::int AS n FROM sites`);
+  return {
+    posts: p?.posts ?? 0, videos: p?.videos ?? 0, views: p?.views ?? 0, likes: p?.likes ?? 0,
+    today: p?.today ?? 0, scraped24h: p?.scraped24h ?? 0, gallery: g?.n ?? 0, sites: s?.n ?? 0, users: 0,
+  };
+}
