@@ -312,7 +312,7 @@ export async function ensureSchema(): Promise<void> {
 }
 
 /** Settings are read on every render; a short in-process cache keeps pages fast and still fresh. */
-const SETTINGS_TTL_MS = 4_000;
+const SETTINGS_TTL_MS = 20_000;
 
 export async function getSettings(): Promise<Record<string, string>> {
   await ensureSchema();

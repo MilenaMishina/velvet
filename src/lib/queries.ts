@@ -114,7 +114,7 @@ const POST_SELECT = `
 
 export async function listSitesWithCounts(): Promise<SiteInfo[]> {
   await ensureBooted();
-  return cached('sites-with-counts', 30_000, listSitesWithCountsUncached);
+  return cached('sites-with-counts', 60_000, listSitesWithCountsUncached);
 }
 
 async function listSitesWithCountsUncached(): Promise<SiteInfo[]> {
@@ -185,7 +185,7 @@ export async function listPosts(params: ListPostsParams = {}): Promise<PostPage>
     params.siteId || '', params.category || '', params.kind || '', params.sort || 'newest',
     params.page || 1, params.perPage || 24, params.excludePinned ? 1 : 0, (params.q || '').toLowerCase(),
   ]);
-  return cached(cacheKey, params.q ? 20_000 : 12_000, () => listPostsUncached(params));
+  return cached(cacheKey, params.q ? 30_000 : 30_000, () => listPostsUncached(params));
 }
 
 async function listPostsUncached(params: ListPostsParams): Promise<PostPage> {
@@ -232,6 +232,10 @@ async function countPosts(whereSql: string, values: unknown[]): Promise<number> 
 
 export async function getPostById(id: string): Promise<(PostCard & { postDescription: string | null; siteDomain: string }) | null> {
   await ensureBooted();
+  return cached('post:' + id, 20_000, () => getPostByIdUncached(id));
+}
+
+async function getPostByIdUncached(id: string): Promise<(PostCard & { postDescription: string | null; siteDomain: string }) | null> {
   const r = await one<Row>(
     `SELECT p.id, p.site_id, p.slug, p.url, p.kind, p.title, p.description, p.thumbnail_url, p.images, p.media, p.media_count,
        p.categories, p.views, p.likes, p.published_at, p.scraped_at, p.pinned_at,
@@ -246,6 +250,10 @@ export async function getPostById(id: string): Promise<(PostCard & { postDescrip
 }
 
 export async function relatedPosts(post: PostCard, limit = 8): Promise<PostCard[]> {
+  return cached('related:' + post.id + ':' + limit, 60_000, () => relatedPostsUncached(post, limit));
+}
+
+async function relatedPostsUncached(post: PostCard, limit: number): Promise<PostCard[]> {
   const rows = await many<Row>(
     `SELECT ${POST_SELECT}
      WHERE p.status = 'published' AND p.id <> $1 AND (p.site_id = $2 OR p.categories ?| $3::text[])
@@ -270,7 +278,7 @@ export interface HomeData {
 
 export async function getHomeData(): Promise<HomeData> {
   await ensureBooted();
-  return cached('home-data', 10_000, async () => {
+  return cached('home-data', 25_000, async () => {
     const [sites, trending, newest, pinned, statRow] = await Promise.all([
       listSitesWithCounts(),
       listPosts({ sort: 'trending', perPage: 10, page: 1 }),
@@ -314,6 +322,10 @@ export async function listCategories(limit = 40, siteId?: string): Promise<Array
 
 export async function listGallery(onlyPublished = true): Promise<GalleryItem[]> {
   await ensureBooted();
+  return cached('gallery:' + (onlyPublished ? 'pub' : 'all'), 30_000, () => listGalleryUncached(onlyPublished));
+}
+
+async function listGalleryUncached(onlyPublished: boolean): Promise<GalleryItem[]> {
   const rows = await many<Row>(`SELECT id, title, caption, image_url, storage_path, position, status, created_at::text AS created_at FROM gallery_items ${onlyPublished ? `WHERE status = 'published'` : ''} ORDER BY position ASC, created_at DESC`);
   return rows.map((r) => ({
     id: String(r.id), title: r.title == null ? null : String(r.title), caption: r.caption == null ? null : String(r.caption),
