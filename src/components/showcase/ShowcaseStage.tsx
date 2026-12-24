@@ -2,8 +2,7 @@
 
 /**
  * ShowcaseStage — loads the showcase manifest (public/showcase/manifest.json) and
- * renders the ShowcaseDeck. Used by the home hero when admin → Settings → Landing
- * page is set to "Image showcase" (no 3D host, no chat).
+ * renders the ShowcaseDeck. This is the home hero stage.
  */
 import { useEffect, useState } from 'react';
 

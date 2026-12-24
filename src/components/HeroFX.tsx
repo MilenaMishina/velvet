@@ -6,16 +6,6 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowDown, MessageCircle, Play, Sparkles, TrendingUp } from 'lucide-react';
 
 import { formatCompactNumber } from '@/lib/format';
-import { cn } from '@/lib/utils';
-
-const LiveHost = dynamic(() => import('@/components/live-host/LiveHost').then((m) => m.LiveHost), {
-  ssr: false,
-  loading: () => (
-    <div className="grid size-full place-items-center">
-      <span className="size-10 animate-spin rounded-full border-2 border-primary/30 border-t-primary" aria-hidden />
-    </div>
-  ),
-});
 
 const ShowcaseStage = dynamic(() => import('@/components/showcase/ShowcaseStage').then((m) => m.ShowcaseStage), {
   ssr: false,
@@ -30,8 +20,6 @@ interface HeroProps {
   stats: { posts: number; videos: number; sites: number; today: number };
   houses: Array<{ id: string; name: string; accent: string; accent2: string }>;
   featured?: Array<{ id: string; title: string; thumb: string | null }>;
-  /** 'live3d' = the VRM host + companion chat; 'showcase' = kinetic photo deck, no 3D, no chat. */
-  landingMode?: 'live3d' | 'showcase';
 }
 
 const TAGLINES = [
@@ -44,16 +32,14 @@ const TAGLINES = [
 /**
  * Homepage hero — a living stage.
  *  • Left: headline, rotating tagline, CTAs, live stats.
- *  • Right: the live 3D host (VRM + hand-keyed motion pack). She breathes, blinks and
- *    follows your cursor; click her to play, hold & drag to bend her back/forward.
+ *  • Right: the kinetic photo showcase — cards crash in, hold, then shred into strips
+ *    while the next cover lands. Arrows / ← → step it; it plays on its own otherwise.
  *  • Behind: aurora shader, morphing blobs, grid, grain and parallax floaters.
  */
-export function HeroFX({ stats, houses, featured = [], landingMode = 'live3d' }: HeroProps) {
+export function HeroFX({ stats, houses, featured = [] }: HeroProps) {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const [tagline, setTagline] = useState(0);
   const [mounted, setMounted] = useState(false);
-  const [hostReady, setHostReady] = useState(false);
-  const showcase = landingMode === 'showcase';
 
   useEffect(() => {
     setMounted(true);
@@ -144,12 +130,8 @@ export function HeroFX({ stats, houses, featured = [], landingMode = 'live3d' }:
           </div>
 
           <p className={`mt-4 max-w-md text-sm leading-relaxed text-foreground-muted ${mounted ? 'animate-fade-up' : 'opacity-0'}`} style={{ animationDelay: '200ms' }}>
-            {showcase ? (
-              <>Tonight’s spotlight — a living wall of covers that crash in and tear away, one after another. Step through the deck or let it play.</>
-            ) : (
-              <>Meet <span className="font-bold text-foreground">Belle</span> — your live 3D host. She’s not a picture: tap her to play,
-              hold &amp; drag to bend her back or forward, then ask her what to watch tonight.</>
-            )}
+            Tonight’s spotlight — a living wall of covers that crash in and tear away, one after another.
+            Step through the deck, or ask <span className="font-bold text-foreground">Belle</span> what to watch tonight.
           </p>
 
           <div className={`mt-6 flex flex-wrap items-center gap-3 ${mounted ? 'animate-fade-up' : 'opacity-0'}`} style={{ animationDelay: '240ms' }}>
@@ -157,15 +139,13 @@ export function HeroFX({ stats, houses, featured = [], landingMode = 'live3d' }:
               <Sparkles className="size-4 transition-transform group-hover:rotate-12" aria-hidden />
               Explore the houses
             </Link>
-            {!showcase ? (
-              <button
-                type="button"
-                onClick={() => window.dispatchEvent(new CustomEvent('velvet:open-chat'))}
-                className="inline-flex items-center gap-2 rounded-pill border border-primary/45 bg-primary/10 px-6 py-3 text-sm font-bold text-foreground backdrop-blur-sm transition-colors hover:border-primary hover:text-primary"
-              >
-                <MessageCircle className="size-4 text-primary" aria-hidden /> Talk to Belle
-              </button>
-            ) : null}
+            <button
+              type="button"
+              onClick={() => window.dispatchEvent(new CustomEvent('velvet:open-chat'))}
+              className="inline-flex items-center gap-2 rounded-pill border border-primary/45 bg-primary/10 px-6 py-3 text-sm font-bold text-foreground backdrop-blur-sm transition-colors hover:border-primary hover:text-primary"
+            >
+              <MessageCircle className="size-4 text-primary" aria-hidden /> Talk to Belle
+            </button>
             <Link href="/trending" className="inline-flex items-center gap-2 rounded-pill border border-line bg-surface/70 px-6 py-3 text-sm font-bold text-foreground backdrop-blur-sm transition-colors hover:border-primary/60 hover:text-primary">
               <TrendingUp className="size-4" aria-hidden /> Trending today
             </Link>
@@ -191,11 +171,10 @@ export function HeroFX({ stats, houses, featured = [], landingMode = 'live3d' }:
           </dl>
         </div>
 
-        {/* ── Stage (3D host or showcase deck) ─────────────────────────────── */}
+        {/* ── Stage: the kinetic photo showcase deck ───────────────────────── */}
         <div className="relative -mx-4 min-h-[26rem] sm:mx-0 sm:min-h-[32rem] lg:mx-0 lg:min-h-[38rem]">
-          {/* halo + parallax floaters BEHIND the canvas (canvas is transparent).
-              In showcase mode the deck owns the stage, so the floaters/chips are hidden. */}
-          <div aria-hidden className={cn('pointer-events-none absolute inset-0 overflow-hidden', showcase && 'hidden')}>
+          {/* The deck owns the stage — no floaters/chips competing with it. */}
+          <div aria-hidden className="pointer-events-none absolute inset-0 hidden overflow-hidden">
             <div className="parallax-layer absolute left-1/2 top-1/2 h-[min(78%,30rem)] w-[min(90%,30rem)] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(circle,hsl(345_94%_58%/0.34),hsl(278_88%_60%/0.16)_45%,transparent_68%)] blur-2xl" style={{ ['--depth' as string]: 10 }} />
             <div className="parallax-layer absolute left-[6%] top-[12%] z-10 h-14 w-14 rounded-2xl border border-primary/40 bg-primary/10 backdrop-blur-md sm:h-16 sm:w-16" style={{ ['--depth' as string]: 46, animation: 'floatY 7s ease-in-out infinite' }} />
             <div className="parallax-layer absolute right-[8%] top-[22%] z-10 h-9 w-9 rotate-12 rounded-full border border-accent/50 bg-accent/15 backdrop-blur-md" style={{ ['--depth' as string]: 62, animation: 'floatY 9s ease-in-out infinite', animationDelay: '-2s' }} />
@@ -220,16 +199,9 @@ export function HeroFX({ stats, houses, featured = [], landingMode = 'live3d' }:
             ) : null}
           </div>
 
-          {/* The stage: live 3D host (transparent canvas over the aurora) OR the kinetic photo deck. */}
-          {showcase ? (
-            <div className="relative z-[5] h-full min-h-[26rem] w-full sm:min-h-[32rem] lg:min-h-[38rem]">
-              <ShowcaseStage />
-            </div>
-          ) : (
-            <div className={`relative z-[5] h-full min-h-[26rem] w-full transition-opacity duration-700 sm:min-h-[32rem] lg:min-h-[38rem] ${hostReady ? 'opacity-100' : 'opacity-0'}`}>
-              <LiveHost onStateChange={(s) => setHostReady(s === 'ready')} />
-            </div>
-          )}
+          <div className="relative z-[5] h-full min-h-[26rem] w-full sm:min-h-[32rem] lg:min-h-[38rem]">
+            <ShowcaseStage />
+          </div>
 
           {/* Scroll cue */}
           <div aria-hidden className="pointer-events-none absolute bottom-1 left-1/2 z-20 hidden -translate-x-1/2 flex-col items-center gap-1 text-[0.62rem] font-bold uppercase tracking-[0.18em] text-foreground-subtle lg:flex">

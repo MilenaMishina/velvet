@@ -743,33 +743,15 @@ function SettingsTab({ data, onRefresh, toast }: { data: AdminData; onRefresh: (
   const bgType = form.theme_bg_type || '';
   const bgUrl = form.theme_bg_url || '';
   const maintenance = form.maintenance_mode === '1';
-  const landingShowcase = form.landing_mode === 'showcase';
 
   return (
     <form onSubmit={save} className="space-y-6">
-      <SectionHead title="Settings" sub="Landing page, the site backdrop, maintenance mode, copy and the AI companion." />
+      <SectionHead title="Settings" sub="The site backdrop, maintenance mode, copy and the AI companion." />
 
-      {/* ── Landing page mode ────────────────────────────────────────────── */}
-      <div className={cn('rounded-card border p-5 transition-colors', landingShowcase ? 'border-accent/50 bg-accent/5' : 'border-line bg-surface')}>
-        <h3 className="inline-flex items-center gap-2 font-display text-lg font-extrabold"><Sparkles className={cn('size-4', landingShowcase ? 'text-accent' : 'text-primary')} aria-hidden /> Landing page</h3>
-        <p className="mt-1 text-sm text-foreground-muted">Two home page experiences. The rest of the site is identical.</p>
-        <div className="mt-4 grid gap-3 sm:grid-cols-2">
-          <button type="button" onClick={() => set('landing_mode', 'live3d')} aria-pressed={!landingShowcase} className={cn('rounded-control border p-4 text-left transition-colors', !landingShowcase ? 'border-primary bg-primary/10 shadow-glow' : 'border-line bg-surface-sunken hover:border-primary/50')}>
-            <span className="flex items-center justify-between gap-2">
-              <span className="text-sm font-extrabold">Live 3D host + chat</span>
-              <span className={cn('grid size-5 place-items-center rounded-full border', !landingShowcase ? 'border-primary bg-primary text-primary-foreground' : 'border-line-strong')}>{!landingShowcase ? <Check className="size-3" aria-hidden /> : null}</span>
-            </span>
-            <span className="mt-1.5 block text-xs leading-relaxed text-foreground-muted">The VRM host on the hero (click, hold &amp; drag to bend her) and the floating AI companion chat on every page.</span>
-          </button>
-          <button type="button" onClick={() => set('landing_mode', 'showcase')} aria-pressed={landingShowcase} className={cn('rounded-control border p-4 text-left transition-colors', landingShowcase ? 'border-accent bg-accent/10 shadow-glow' : 'border-line bg-surface-sunken hover:border-accent/50')}>
-            <span className="flex items-center justify-between gap-2">
-              <span className="text-sm font-extrabold">Image showcase — crash &amp; shred deck</span>
-              <span className={cn('grid size-5 place-items-center rounded-full border', landingShowcase ? 'border-accent bg-accent text-accent-foreground' : 'border-line-strong')}>{landingShowcase ? <Check className="size-3" aria-hidden /> : null}</span>
-            </span>
-            <span className="mt-1.5 block text-xs leading-relaxed text-foreground-muted">Replaces the 3D host with a kinetic photo deck — covers crash in, then tear into strips and fly away. The floating chat is hidden too.</span>
-          </button>
-        </div>
-        <p className="mt-3 text-[0.7rem] text-foreground-subtle">Showcase images live in <code className="rounded bg-surface-sunken px-1 py-0.5">public/showcase/</code> and are listed in <code className="rounded bg-surface-sunken px-1 py-0.5">public/showcase/manifest.json</code>. Press <b>Save settings</b> to apply the mode.</p>
+      {/* ── Showcase deck note ───────────────────────────────────────────── */}
+      <div className="panel rounded-card p-5">
+        <h3 className="inline-flex items-center gap-2 font-display text-lg font-extrabold"><Sparkles className="size-4 text-accent" aria-hidden /> Home showcase deck</h3>
+        <p className="mt-1 text-sm text-foreground-muted">The home hero plays the kinetic photo deck — covers crash in, then tear into strips and fly away while the next lands. Images live in <code className="rounded bg-surface-sunken px-1 py-0.5">public/showcase/</code> and are listed in <code className="rounded bg-surface-sunken px-1 py-0.5">public/showcase/manifest.json</code>.</p>
       </div>
 
       {/* ── Maintenance mode ─────────────────────────────────────────────── */}

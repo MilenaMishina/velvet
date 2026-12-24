@@ -5,7 +5,7 @@ import { cookies } from 'next/headers';
 import { Bricolage_Grotesque, Instrument_Sans, JetBrains_Mono } from 'next/font/google';
 
 import { BackgroundStage } from '@/components/BackgroundStage';
-import { CompanionChat } from '@/components/live-host/HostWidget';
+import { CompanionChat } from '@/components/chat/CompanionChat';
 import { Footer } from '@/components/layout/Footer';
 import { MobileBottomNav, Navbar } from '@/components/layout/Navbar';
 import { ThemeScript } from '@/components/layout/ThemeScript';
@@ -42,8 +42,6 @@ export default async function RootLayout({ children }: { children: React.ReactNo
 
   const maintenance = settings.maintenance_mode === '1';
   const isAdmin = verifyAdminToken((await cookies()).get('velvet_admin')?.value);
-  // Landing mode: 'showcase' turns off the 3D host + companion chat and swaps the home hero.
-  const showcase = settings.landing_mode === 'showcase';
 
   const bg = {
     type: settings.theme_bg_type || '',
@@ -78,7 +76,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             <Footer />
             <MobileBottomNav />
             <CompanionChat
-              enabled={settings.chat_enabled !== '0' && !showcase}
+              enabled={settings.chat_enabled !== '0'}
               name={settings.chat_name || 'Belle'}
               persona={settings.chat_persona || 'belle'}
               greeting={settings.chat_greeting || 'Hey you 😘 Ask me what to watch tonight.'}
