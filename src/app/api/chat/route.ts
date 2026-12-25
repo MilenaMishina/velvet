@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 
+import { isSameOriginRequest } from '@/lib/auth';
 import { chatWithFallback, type ChatMessage } from '@/lib/ai';
 import { getSettings } from '@/lib/db';
 
@@ -12,8 +13,7 @@ const MAX_CHARS = 1200;
 /** POST /api/chat — { messages: [{ role, content }] } → { reply, provider, model } */
 export async function POST(request: NextRequest) {
   try {
-    const origin = request.headers.get('origin');
-    if (origin && !origin.includes(request.headers.get('host') ?? '@@')) return NextResponse.json({ error: 'Cross-origin request refused.' }, { status: 403 });
+    if (!isSameOriginRequest(request)) return NextResponse.json({ error: 'Cross-origin request refused.' }, { status: 403 });
     const settings = await getSettings();
     if (settings.chat_enabled === '0') return NextResponse.json({ error: 'The assistant is switched off.' }, { status: 403 });
 

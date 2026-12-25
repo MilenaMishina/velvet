@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { cookies } from 'next/headers';
 
 import { ensureSchema, query, one, tx } from '@/lib/db';
+import { publicEnv } from '@/lib/env';
 import {
   AUTH_NOT_CONFIGURED,
   countAuthUsers,
@@ -210,7 +211,14 @@ export async function removeUser(id: string): Promise<AuthResult<true>> {
 export function isSameOriginRequest(request: Request): boolean {
   const origin = request.headers.get('origin');
   if (!origin) return true;
+  let originHost = '';
+  try { originHost = new URL(origin).host.toLowerCase(); } catch { return false; }
+  const candidates = new Set<string>();
   const host = request.headers.get('host');
-  if (!host) return false;
-  try { return new URL(origin).host === host; } catch { return false; }
+  if (host) candidates.add(host.toLowerCase());
+  const forwarded = (request.headers.get('x-forwarded-host') || '').split(',')[0]?.trim();
+  if (forwarded) candidates.add(forwarded.toLowerCase());
+  // Altare's proxy can replace the Host header, so also trust the configured site URL.
+  try { if (publicEnv.siteUrl) candidates.add(new URL(publicEnv.siteUrl).host.toLowerCase()); } catch { /* ignore */ }
+  return candidates.has(originHost);
 }

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 
+import { isSameOriginRequest } from '@/lib/auth';
 import { recordView } from '@/lib/queries';
 
 export const dynamic = 'force-dynamic';
@@ -14,7 +15,7 @@ const COOKIE = 'velvet_visitor';
  */
 export async function POST(request: NextRequest) {
   try {
-    if (!request.headers.get('origin')?.includes(request.headers.get('host') ?? '@@')) {
+    if (!isSameOriginRequest(request)) {
       return NextResponse.json({ error: 'Cross-origin request refused.' }, { status: 403 });
     }
     const body = (await request.json().catch(() => null)) as { postId?: unknown } | null;
