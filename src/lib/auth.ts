@@ -120,6 +120,7 @@ export type AuthOutcome = { ok: true; user: AuthUser } | { ok: false; error: str
 
 function upstreamStatus(status: number, clientError = 502): number {
   if (status === 0) return 503;
+  if (status === 409) return 409;
   if (status >= 500 || status === 429) return 502;
   return clientError;
 }
