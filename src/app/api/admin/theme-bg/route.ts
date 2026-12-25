@@ -2,9 +2,8 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 
 import { isAdminRequest } from '@/lib/admin';
-import { invalidateCaches, setSetting } from '@/lib/db';
-import { serverEnv } from '@/lib/env';
-import { deleteObject, uploadObject } from '@/lib/supabase';
+import { invalidateCaches, query, setSetting } from '@/lib/db';
+import { deleteObject, publicBaseUrl, uploadObject } from '@/lib/storage';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,9 +15,9 @@ const MAX_BYTES = 100 * 1024 * 1024; // 100 MB
 
 /**
  * POST /api/admin/theme-bg — multipart upload of the site-wide theme background.
- * Accepts a photo or a video (≤100 MB), stores it in the public `velvet-covers`
- * bucket under `theme-bg/` and wires the URL into settings. Also accepts
- * `{ url }` as JSON to point at an external URL, or `{ clear: true }` to remove.
+ * Accepts a photo or a video (≤100 MB), stores it in the public U3 bucket under
+ * `theme-bg/` and wires the URL into settings. Also accepts `{ url }` as JSON to
+ * point at an external URL, or `{ clear: true }` to remove.
  */
 export async function POST(request: NextRequest) {
   if (!(await isAdminRequest())) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -56,19 +55,17 @@ export async function POST(request: NextRequest) {
   const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
   const path = `theme-bg/${id}.${ext}`;
   const bytes = new Uint8Array(await file.arrayBuffer());
-  const up = await uploadObject(serverEnv.coversBucket, path, bytes, type);
+  const up = await uploadObject(path, bytes, type);
   if (!up.ok) return NextResponse.json({ error: up.error }, { status: 500 });
 
-  const prevUrl = (await import('@/lib/db')).getSetting;
-  void prevUrl;
   // Remove the previous theme-bg object if it lived in our bucket (ignore failures).
   try {
-    const { query } = await import('@/lib/db');
     const old = await query<{ value: string }>(`SELECT value FROM settings WHERE key = 'theme_bg_url'`);
     const oldUrl = old.rows[0]?.value || '';
-    const marker = `/storage/v1/object/public/${serverEnv.coversBucket}/`;
-    const idx = oldUrl.indexOf(marker);
-    if (idx >= 0) await deleteObject(serverEnv.coversBucket, oldUrl.slice(idx + marker.length).split('?')[0]!);
+    const base = publicBaseUrl();
+    if (base && oldUrl.startsWith(`${base}/`)) {
+      await deleteObject(oldUrl.slice(base.length + 1).split('?')[0]!);
+    }
   } catch { /* non-fatal */ }
 
   await setSetting('theme_bg_type', isVideo ? 'video' : 'image');

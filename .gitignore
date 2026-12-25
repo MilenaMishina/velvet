@@ -57,3 +57,6 @@ adsterra*.txt
 
 # handoff credentials — never commit
 /CREDENTIALS.local.md
+
+# raw seed exports (large, local only)
+/seed-data/

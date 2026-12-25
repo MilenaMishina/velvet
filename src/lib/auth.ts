@@ -15,11 +15,12 @@ import {
   signInWithPassword,
   type AuthResult,
   type AuthUser,
-} from '@/lib/supabase';
+} from '@/lib/accounts';
 
 /**
- * Accounts: identities live in Supabase Auth; the session cookie maps to a row in
- * our own `sessions` table holding an identity snapshot (fast renders, real logout).
+ * Accounts: identities live in the `users` table (Altare Postgres); the session
+ * cookie maps to a row in our own `sessions` table holding an identity snapshot
+ * (fast renders, real logout).
  */
 
 const SESSION_TTL_DAYS = 30;

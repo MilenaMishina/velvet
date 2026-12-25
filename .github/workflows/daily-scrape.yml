@@ -1,10 +1,10 @@
 name: Daily scrape
 
 # Belt-and-braces: the app already runs an in-process 24h scheduler, but if the
-# BotKeep process restarts right around the scheduled time this external ping
+# Altare process restarts right around the scheduled time this external ping
 # guarantees the day's scrape still happens. Calls GET /api/cron/scrape.
-# Requires repo settings: Variable SITE_URL (https://velvet.bot-keep.xyz) and
-# Secret CRON_SECRET matching the workload environment.
+# Requires repo settings: Variable SITE_URL (https://velvet.go.altare.global) and
+# Secret CRON_SECRET matching the app's environment variables.
 
 on:
   schedule:

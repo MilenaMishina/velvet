@@ -16,18 +16,23 @@ function readBool(raw: string | undefined, fallback: boolean): boolean {
 }
 
 export const serverEnv = {
+  // Altare Postgres (DATABASE_URL / PG* arrive when the database is connected to the app).
   databaseUrl: (process.env.DATABASE_URL ?? '').trim(),
-  supabaseUrl: (process.env.SUPABASE_URL ?? '').trim().replace(/\/+$/, ''),
-  supabasePublishableKey: (process.env.SUPABASE_PUBLISHABLE_KEY ?? '').trim(),
-  supabaseSecretKey: (process.env.SUPABASE_SECRET_KEY ?? '').trim(),
   adminPassword: (process.env.ADMIN_PASSWORD ?? '').trim() || 'admin123',
   cronSecret: (process.env.CRON_SECRET ?? '').trim(),
   browserlessBase: (process.env.BROWSERLESS_BASE_URL ?? 'https://production-sfo.browserless.io').trim().replace(/\/+$/, ''),
   browserlessTimeoutMs: readInt(process.env.BROWSERLESS_TIMEOUT_MS, 110000),
   seedBrowserlessKey: (process.env.BROWSERLESS_SEED_KEY ?? '').trim(),
   autoScrape: readBool(process.env.AUTO_SCRAPE, true),
-  galleryBucket: (process.env.SUPABASE_GALLERY_BUCKET ?? 'velvet-gallery').trim(),
-  coversBucket: (process.env.SUPABASE_COVERS_BUCKET ?? 'velvet-covers').trim(),
+  // Altare U3 object storage (S3-compatible, path-style). Altare gives every bucket
+  // endpoint https://u3.altare.global and region `auto`.
+  s3Endpoint: (process.env.S3_ENDPOINT ?? '').trim().replace(/\/+$/, ''),
+  s3Region: (process.env.S3_REGION ?? 'auto').trim(),
+  s3Bucket: (process.env.S3_BUCKET ?? '').trim(),
+  s3AccessKeyId: (process.env.AWS_ACCESS_KEY_ID ?? process.env.S3_ACCESS_KEY_ID ?? '').trim(),
+  s3SecretAccessKey: (process.env.AWS_SECRET_ACCESS_KEY ?? process.env.S3_SECRET_ACCESS_KEY ?? '').trim(),
+  // Optional public base of the bucket. When empty, files are served by /api/media/<key>.
+  u3PublicBase: (process.env.U3_PUBLIC_URL ?? '').trim().replace(/\/+$/, ''),
 } as const;
 
 export const publicEnv = {
@@ -37,8 +42,4 @@ export const publicEnv = {
 
 export function isDatabaseConfigured(): boolean {
   return serverEnv.databaseUrl.length > 0;
-}
-
-export function isSupabaseConfigured(): boolean {
-  return Boolean(serverEnv.supabaseUrl && serverEnv.supabasePublishableKey && serverEnv.supabaseSecretKey);
 }

@@ -9,12 +9,13 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "node scripts/botkeep-boot.mjs",
+    "start": "node scripts/start.mjs",
     "start:next": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "bcryptjs": "3.0.3",
     "clsx": "2.1.1",
     "lucide-react": "0.454.0",
     "next": "14.2.15",

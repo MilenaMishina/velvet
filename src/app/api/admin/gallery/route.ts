@@ -3,10 +3,9 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 
 import { isAdminRequest } from '@/lib/admin';
-import { serverEnv } from '@/lib/env';
 import { invalidateCaches, query } from '@/lib/db';
 import { listGallery } from '@/lib/queries';
-import { deleteObject, uploadObject } from '@/lib/supabase';
+import { deleteObject, uploadObject } from '@/lib/storage';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,7 +17,7 @@ export async function GET() {
 
 const ALLOWED = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif']);
 
-/** POST /api/admin/gallery — multipart upload: file, title?, caption? → Supabase Storage + gallery_items row. */
+/** POST /api/admin/gallery — multipart upload: file, title?, caption? → U3 storage + gallery_items row. */
 export async function POST(request: NextRequest) {
   if (!(await isAdminRequest())) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   let form: FormData;
@@ -34,7 +33,7 @@ export async function POST(request: NextRequest) {
   const id = randomUUID();
   const bytes = new Uint8Array(await file.arrayBuffer());
   const path = `gallery/${id}.${ext}`;
-  const up = await uploadObject(serverEnv.galleryBucket, path, bytes, type);
+  const up = await uploadObject(path, bytes, type);
   if (!up.ok) return NextResponse.json({ error: up.error }, { status: 500 });
   const maxPos = await query<{ m: number }>(`SELECT COALESCE(MAX(position), 0)::int AS m FROM gallery_items`);
   const pos = (maxPos.rows[0]?.m ?? 0) + 1;
@@ -71,7 +70,7 @@ export async function DELETE(request: NextRequest) {
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 });
   const row = await query<{ storage_path: string | null }>(`DELETE FROM gallery_items WHERE id = $1 RETURNING storage_path`, [id]);
   const path = row.rows[0]?.storage_path;
-  if (path) await deleteObject(serverEnv.galleryBucket, path);
+  if (path) await deleteObject(path);
   invalidateCaches();
   return NextResponse.json({ ok: true });
 }

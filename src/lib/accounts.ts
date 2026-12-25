@@ -1,0 +1,224 @@
+import { randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
+import { compare as bcryptCompare } from 'bcryptjs';
+
+import { ensureSchema, one, query } from '@/lib/db';
+import { isDatabaseConfigured } from '@/lib/env';
+
+/**
+ * Accounts — stored in the app's own Postgres database (Altare Postgres).
+ *
+ * Passwords are hashed with scrypt (`scrypt$<salt>$<hash>`). Accounts imported
+ * from the old Supabase Auth project keep their bcrypt hashes (`$2a$…`) and still
+ * sign in; on a successful sign-in the hash is upgraded to scrypt.
+ */
+
+export interface AuthUser {
+  id: string;
+  email: string;
+  displayName: string;
+  role: 'member' | 'admin';
+  createdAt: string;
+}
+
+export type AuthResult<T> = { ok: true; data: T } | { ok: false; status: number; error: string };
+
+export function isAuthConfigured(): boolean {
+  return isDatabaseConfigured();
+}
+
+export const AUTH_NOT_CONFIGURED = 'Accounts are not configured on this deployment. Set DATABASE_URL.';
+
+interface UserRow {
+  id: string;
+  email: string;
+  password_hash: string;
+  display_name: string;
+  role: string;
+  created_at: string;
+}
+
+function rowToUser(row: UserRow): AuthUser {
+  return {
+    id: row.id,
+    email: row.email,
+    displayName: row.display_name || row.email.split('@')[0] || 'Member',
+    role: row.role === 'admin' ? 'admin' : 'member',
+    createdAt: String(row.created_at),
+  };
+}
+
+export function hashPassword(password: string): string {
+  const salt = randomBytes(16).toString('hex');
+  const hash = scryptSync(password, salt, 64).toString('hex');
+  return `scrypt$${salt}$${hash}`;
+}
+
+function safeEqualHex(a: string, b: string): boolean {
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  return bufA.length === bufB.length && timingSafeEqual(bufA, bufB);
+}
+
+async function verifyPassword(password: string, stored: string): Promise<{ ok: boolean; upgraded?: string }> {
+  if (stored.startsWith('scrypt$')) {
+    const [, salt, hash] = stored.split('$');
+    if (!salt || !hash) return { ok: false };
+    const candidate = scryptSync(password, salt, 64).toString('hex');
+    return { ok: safeEqualHex(candidate, hash) };
+  }
+  if (/^\$2[aby]\$/.test(stored)) {
+    // Imported Supabase Auth (bcrypt) hash.
+    try {
+      if (!(await bcryptCompare(password, stored))) return { ok: false };
+      return { ok: true, upgraded: hashPassword(password) };
+    } catch {
+      return { ok: false };
+    }
+  }
+  return { ok: false };
+}
+
+export async function signInWithPassword(email: string, password: string): Promise<AuthResult<AuthUser>> {
+  if (!isAuthConfigured()) return { ok: false, status: 0, error: AUTH_NOT_CONFIGURED };
+  try {
+    await ensureSchema();
+    const row = await one<UserRow>(
+      `SELECT id, email, password_hash, display_name, role, created_at::text AS created_at FROM users WHERE lower(email) = lower($1)`,
+      [email],
+    );
+    if (!row) return { ok: false, status: 401, error: 'Email or password is incorrect.' };
+    const verified = await verifyPassword(password, row.password_hash);
+    if (!verified.ok) return { ok: false, status: 401, error: 'Email or password is incorrect.' };
+    if (verified.upgraded) {
+      await query(`UPDATE users SET password_hash = $1, updated_at = NOW() WHERE id = $2`, [verified.upgraded, row.id]).catch(() => {});
+    }
+    return { ok: true, data: rowToUser(row) };
+  } catch (error) {
+    console.warn('[accounts] sign-in failed:', error instanceof Error ? error.message : error);
+    return { ok: false, status: 503, error: 'The account service is having trouble. Try again shortly.' };
+  }
+}
+
+export async function createAuthUser(input: {
+  email: string;
+  password: string;
+  displayName: string;
+  role: 'member' | 'admin';
+}): Promise<AuthResult<AuthUser>> {
+  if (!isAuthConfigured()) return { ok: false, status: 0, error: AUTH_NOT_CONFIGURED };
+  try {
+    await ensureSchema();
+    const email = input.email.trim().toLowerCase();
+    const displayName = (input.displayName.trim() || email.split('@')[0] || 'Member').slice(0, 40);
+    const row = await one<UserRow>(
+      `INSERT INTO users (id, email, password_hash, display_name, role)
+       VALUES ($1, $2, $3, $4, $5)
+       RETURNING id, email, password_hash, display_name, role, created_at::text AS created_at`,
+      [randomUUID(), email, hashPassword(input.password), displayName, input.role],
+    );
+    if (!row) return { ok: false, status: 500, error: 'That account could not be created.' };
+    return { ok: true, data: rowToUser(row) };
+  } catch (error) {
+    const code = (error as { code?: string } | null)?.code;
+    if (code === '23505') return { ok: false, status: 409, error: 'That email is already registered.' };
+    console.warn('[accounts] create failed:', error instanceof Error ? error.message : error);
+    return { ok: false, status: 500, error: 'That account could not be created.' };
+  }
+}
+
+export async function getAuthUser(id: string): Promise<AuthResult<AuthUser | null>> {
+  if (!isAuthConfigured()) return { ok: false, status: 0, error: AUTH_NOT_CONFIGURED };
+  try {
+    await ensureSchema();
+    const row = await one<UserRow>(
+      `SELECT id, email, password_hash, display_name, role, created_at::text AS created_at FROM users WHERE id = $1`,
+      [id],
+    );
+    return { ok: true, data: row ? rowToUser(row) : null };
+  } catch (error) {
+    console.warn('[accounts] lookup failed:', error instanceof Error ? error.message : error);
+    return { ok: false, status: 503, error: 'The account service is having trouble. Try again shortly.' };
+  }
+}
+
+export async function listAuthUsers(limit = 200): Promise<AuthResult<AuthUser[]>> {
+  if (!isAuthConfigured()) return { ok: false, status: 0, error: AUTH_NOT_CONFIGURED };
+  try {
+    await ensureSchema();
+    const target = Math.max(1, Math.min(1000, limit));
+    const res = await query<UserRow>(
+      `SELECT id, email, password_hash, display_name, role, created_at::text AS created_at
+       FROM users ORDER BY created_at DESC LIMIT $1`,
+      [target],
+    );
+    return { ok: true, data: res.rows.map(rowToUser) };
+  } catch (error) {
+    console.warn('[accounts] list failed:', error instanceof Error ? error.message : error);
+    return { ok: false, status: 503, error: 'The account service is having trouble. Try again shortly.' };
+  }
+}
+
+export async function hasAnyAuthUser(): Promise<AuthResult<boolean>> {
+  if (!isAuthConfigured()) return { ok: false, status: 0, error: AUTH_NOT_CONFIGURED };
+  try {
+    await ensureSchema();
+    const row = await one<{ n: number }>(`SELECT COUNT(*)::int AS n FROM users`);
+    return { ok: true, data: (row?.n ?? 0) > 0 };
+  } catch (error) {
+    console.warn('[accounts] count failed:', error instanceof Error ? error.message : error);
+    return { ok: false, status: 503, error: 'The account service is having trouble. Try again shortly.' };
+  }
+}
+
+export async function countAuthUsers(): Promise<AuthResult<number>> {
+  if (!isAuthConfigured()) return { ok: false, status: 0, error: AUTH_NOT_CONFIGURED };
+  try {
+    await ensureSchema();
+    const row = await one<{ n: number }>(`SELECT COUNT(*)::int AS n FROM users`);
+    return { ok: true, data: row?.n ?? 0 };
+  } catch (error) {
+    console.warn('[accounts] count failed:', error instanceof Error ? error.message : error);
+    return { ok: false, status: 503, error: 'The account service is having trouble. Try again shortly.' };
+  }
+}
+
+export async function setAuthUserRole(id: string, role: 'member' | 'admin'): Promise<AuthResult<AuthUser>> {
+  if (!isAuthConfigured()) return { ok: false, status: 0, error: AUTH_NOT_CONFIGURED };
+  try {
+    await ensureSchema();
+    const row = await one<UserRow>(
+      `UPDATE users SET role = $1, updated_at = NOW() WHERE id = $2
+       RETURNING id, email, password_hash, display_name, role, created_at::text AS created_at`,
+      [role, id],
+    );
+    if (!row) return { ok: false, status: 404, error: 'User not found.' };
+    return { ok: true, data: rowToUser(row) };
+  } catch (error) {
+    console.warn('[accounts] role update failed:', error instanceof Error ? error.message : error);
+    return { ok: false, status: 500, error: 'The account service had a problem. Try again shortly.' };
+  }
+}
+
+export async function deleteAuthUser(id: string): Promise<AuthResult<true>> {
+  if (!isAuthConfigured()) return { ok: false, status: 0, error: AUTH_NOT_CONFIGURED };
+  try {
+    await ensureSchema();
+    await query(`DELETE FROM users WHERE id = $1`, [id]);
+    return { ok: true, data: true };
+  } catch (error) {
+    console.warn('[accounts] delete failed:', error instanceof Error ? error.message : error);
+    return { ok: false, status: 500, error: 'The account service had a problem. Try again shortly.' };
+  }
+}
+
+export async function setAuthUserPassword(id: string, password: string): Promise<AuthResult<true>> {
+  if (!isAuthConfigured()) return { ok: false, status: 0, error: AUTH_NOT_CONFIGURED };
+  try {
+    await ensureSchema();
+    await query(`UPDATE users SET password_hash = $1, updated_at = NOW() WHERE id = $2`, [hashPassword(password), id]);
+    return { ok: true, data: true };
+  } catch (error) {
+    console.warn('[accounts] password update failed:', error instanceof Error ? error.message : error);
+    return { ok: false, status: 500, error: 'The account service had a problem. Try again shortly.' };
+  }
+}

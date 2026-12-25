@@ -2,7 +2,7 @@
  * Next.js configuration.
  *
  * Velvet is an index: posters and video files load straight from the source CDNs
- * and Supabase Storage, so the CSP allows https: for images, media and frames.
+ * and Altare U3 storage, so the CSP allows https: for images, media and frames.
  */
 
 const csp = [
@@ -30,9 +30,6 @@ const nextConfig = {
   experimental: {
     // pg uses Node built-ins (fs, net); keep it out of the bundle.
     serverComponentsExternalPackages: ['pg'],
-    // Every page is force-dynamic; one build worker keeps `next build` inside the
-    // 2 GB BotKeep workload (4 workers OOM the static-generation phase on small hosts).
-    cpus: 1,
   },
   async headers() {
     return [

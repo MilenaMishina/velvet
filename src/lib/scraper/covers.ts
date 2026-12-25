@@ -1,8 +1,7 @@
 import { query } from '@/lib/db';
-import { serverEnv } from '@/lib/env';
 import { runBrowserCapture } from '@/lib/scraper/client';
 import { setMediaCover, type PostMediaItem } from '@/lib/scraper/ingest';
-import { uploadObject } from '@/lib/supabase';
+import { uploadObject } from '@/lib/storage';
 
 /**
  * Unique covers for every video.
@@ -10,11 +9,11 @@ import { uploadObject } from '@/lib/supabase';
  * A post's cover is unique by construction (each post publishes its own poster).
  * Inside multi-video posts, videos beyond the first use the post's extra images
  * when it has one per video; the rest get a frame captured from their own stream
- * and stored in Supabase Storage at `covers/<site>/<postId>/<mediaId>.jpg`.
+ * and stored in U3 storage at `covers/<site>/<postId>/<mediaId>.jpg`.
  */
 
 export function coverPath(siteId: string, postId: string, mediaId: string): string {
-  return `${siteId}/${postId}/${mediaId}.jpg`;
+  return `covers/${siteId}/${postId}/${mediaId}.jpg`;
 }
 
 /** Deterministic seek fraction per media id so repeated captures of a video pick the same moment. */
@@ -106,7 +105,7 @@ export async function runCoverCapturePass(maxVideos = 12): Promise<CapturePassSu
       if (!r.ok || !r.jpegBase64) { summary.failed++; progressed++; continue; }
       const bytes = Buffer.from(r.jpegBase64, 'base64');
       const path = coverPath(cand.siteId, cand.postId, cand.mediaId);
-      const up = await uploadObject(serverEnv.coversBucket, path, bytes, 'image/jpeg');
+      const up = await uploadObject(path, bytes, 'image/jpeg');
       if (!up.ok) { summary.failed++; progressed++; continue; }
       const publicUrl = `${up.publicUrl}?v=${Date.now().toString(36)}`;
       await setMediaCover(cand.postId, cand.mediaId, { thumbnailUrl: publicUrl });

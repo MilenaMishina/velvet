@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /**
  * Seed import: loads the scraped desihub.sh + desibabe.co datasets (from the
- * Browserless scraper exports in ../data/export and ../data_desibabe/export) into
- * the Velvet Postgres database. Idempotent — re-running refreshes rows in place
+ * Browserless scraper exports in seed-data/desihub/export and seed-data/desibabe/export)
+ * into the Velvet Postgres database. Idempotent — re-running refreshes rows in place
  * (matched on site_id + slug) while preserving views/likes/pins.
  *
- * Usage: node scripts/seed-import.mjs [--data-dir <parent dir with data/export + data_desibabe/export>]
+ * Usage: node scripts/seed-import.mjs [--data-dir <seed-data dir>]
  */
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -32,12 +32,12 @@ if (!DATABASE_URL) {
 }
 
 const args = process.argv.slice(2);
-let dataParent = path.resolve(ROOT, '..');
+let dataParent = path.join(ROOT, 'seed-data');
 for (let i = 0; i < args.length; i++) if (args[i] === '--data-dir') dataParent = path.resolve(args[++i]);
 
 const SITES = [
-  { id: 'desihub', dir: path.join(dataParent, 'data', 'export'), aspect: 0.75 },
-  { id: 'desibabe', dir: path.join(dataParent, 'data_desibabe', 'export'), aspect: 0.61 },
+  { id: 'desihub', dir: path.join(dataParent, 'desihub', 'export'), aspect: 0.75 },
+  { id: 'desibabe', dir: path.join(dataParent, 'desibabe', 'export'), aspect: 0.61 },
 ];
 
 const sha1 = (s) => createHash('sha1').update(s).digest('hex');

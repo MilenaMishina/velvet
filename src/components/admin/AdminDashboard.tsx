@@ -667,7 +667,7 @@ function UsersTab({ data, onRefresh, toast }: { data: AdminData; onRefresh: () =
   const remove = async (id: string) => { const r = await api(`/api/admin/users?id=${encodeURIComponent(id)}`, { method: 'DELETE' }); toast(r.ok ? 'ok' : 'err', r.ok ? 'Account deleted' : r.error || 'Failed'); await onRefresh(); };
   return (
     <div className="space-y-6">
-      <SectionHead title="Users" sub="Accounts live in Supabase Auth. Promote, demote or remove them here." />
+      <SectionHead title="Users" sub="Accounts live in your database (Altare Postgres). Promote, demote or remove them here." />
       {data.userError ? <p className="rounded-card border border-danger/40 bg-danger/10 p-4 text-sm text-danger">Could not load accounts: {data.userError}</p> : null}
       <div className="panel overflow-hidden rounded-card">
         <div className="overflow-x-auto">

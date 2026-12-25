@@ -3,7 +3,7 @@ import { Pool, type PoolClient, type QueryResult, type QueryResultRow } from 'pg
 import { serverEnv } from '@/lib/env';
 
 /**
- * Postgres connection pool (Supabase, via the IPv4 pooler).
+ * Postgres connection pool (Altare Postgres; TLS required).
  *
  * The pool lives on `globalThis` so Next's dev hot-reload and route handlers share
  * one instance instead of opening a connection per module copy.
@@ -21,10 +21,12 @@ export function getPool(): Pool {
   if (!globalForDb.__velvetPool) {
     if (!serverEnv.databaseUrl) throw new Error('DATABASE_URL is not configured.');
     globalForDb.__velvetPool = new Pool({
-      connectionString: serverEnv.databaseUrl,
+      // Drop sslmode from the URL: newer pg-connection-string treats `require` as full
+      // verification, which rejects Altare's self-signed database certificate.
+      connectionString: serverEnv.databaseUrl.replace(/([?&])sslmode=[^&]*/i, '$1').replace(/[?&]$/, ''),
       ssl: { rejectUnauthorized: false },
       max: 6,
-      idleTimeoutMillis: 5 * 60_000, // each new connection costs ~2s (TLS via the pooler) — keep them warm
+      idleTimeoutMillis: 5 * 60_000, // keep connections warm (TLS handshake is paid once)
       connectionTimeoutMillis: 15_000,
       keepAlive: true,
     });
@@ -36,9 +38,8 @@ export function getPool(): Pool {
 }
 
 /**
- * Open the pool's connections up front (in parallel) and keep them alive.
- * The Supabase pooler needs ~2 seconds per fresh TLS connection, so paying that
- * once at process start means the first visitor doesn't wait for it.
+ * Open the pool's connections up front (in parallel) and keep them alive, so the
+ * first visitor doesn't pay the TLS handshake and connection setup.
  */
 export async function warmPool(connections = 5): Promise<void> {
   const pool = getPool();
@@ -176,6 +177,17 @@ CREATE TABLE IF NOT EXISTS gallery_items (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS idx_gallery_position ON gallery_items (position, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY,
+  email TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  display_name TEXT NOT NULL DEFAULT '',
+  role TEXT NOT NULL DEFAULT 'member',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_lower ON users (lower(email));
 
 CREATE TABLE IF NOT EXISTS sessions (
   token TEXT PRIMARY KEY,
