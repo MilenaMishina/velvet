@@ -1,6 +1,7 @@
 import Link from 'next/link';
-import { Heart, Images, Play } from 'lucide-react';
+import { Check, Heart, Images, LockKeyhole, Play } from 'lucide-react';
 
+import { KissIcon } from '@/components/KissIcon';
 import { formatCompactNumber, formatRelativeTime } from '@/lib/format';
 import type { PostCard as PostCardType } from '@/lib/queries';
 
@@ -10,6 +11,8 @@ export interface PostCardProps {
   /** Rank number for trending boards. */
   rank?: number;
   size?: 'default' | 'compact';
+  /** The viewer already paid for this locked post (e.g. in the wallet). */
+  unlocked?: boolean;
 }
 
 /**
@@ -17,9 +20,10 @@ export interface PostCardProps {
  * current houses), with a gradient scrim carrying the play glyph and a single
  * meta row underneath.
  */
-export function PostCard({ post, priority, rank, size = 'default' }: PostCardProps) {
+export function PostCard({ post, priority, rank, size = 'default', unlocked }: PostCardProps) {
   const cover = post.media[0]?.thumbnailUrl || post.thumbnailUrl;
   const isGallery = post.kind === 'gallery';
+  const isLocked = post.locked && !unlocked;
   const aspect = post.aspectRatio && post.aspectRatio > 0.4 && post.aspectRatio < 1.8 ? post.aspectRatio : 0.75;
   const posted = formatRelativeTime(post.publishedAt ?? post.scrapedAt);
 
@@ -34,7 +38,7 @@ export function PostCard({ post, priority, rank, size = 'default' }: PostCardPro
               loading={priority ? 'eager' : 'lazy'}
               decoding="async"
               fetchPriority={priority ? 'high' : 'auto'}
-              className="absolute inset-0 size-full object-cover transition-transform duration-[600ms] ease-out group-hover/card:scale-[1.04]"
+              className={`absolute inset-0 size-full object-cover transition-transform duration-[600ms] ease-out group-hover/card:scale-[1.04] ${isLocked ? 'opacity-80 blur-[1.5px]' : ''}`}
             />
           ) : (
             <div className="absolute inset-0 grid place-items-center bg-gradient-to-br from-surface-raised to-surface-sunken p-4">
@@ -54,7 +58,16 @@ export function PostCard({ post, priority, rank, size = 'default' }: PostCardPro
             </span>
           )}
 
-          {post.kind === 'gallery' ? (
+          {isLocked ? (
+            <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-md bg-black/78 px-1.5 py-0.5 text-[0.63rem] font-extrabold text-white backdrop-blur-sm">
+              <KissIcon className="size-3" />
+              {post.price > 0 ? post.price : 10}
+            </span>
+          ) : unlocked && post.locked ? (
+            <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-md bg-success/85 px-1.5 py-0.5 text-[0.63rem] font-extrabold text-black backdrop-blur-sm">
+              <Check className="size-3" aria-hidden /> Unlocked
+            </span>
+          ) : post.kind === 'gallery' ? (
             post.photoCount >= 1 ? (
               <span className="absolute right-2 top-2 rounded-md bg-black/70 px-1.5 py-0.5 text-[0.63rem] font-bold text-white backdrop-blur-sm">
                 {post.photoCount} {post.photoCount === 1 ? 'photo' : 'photos'}
@@ -66,11 +79,22 @@ export function PostCard({ post, priority, rank, size = 'default' }: PostCardPro
             </span>
           ) : null}
 
-          <span aria-hidden className="absolute inset-0 grid place-items-center opacity-0 transition-opacity duration-300 group-hover/card:opacity-100">
-            <span className="signal-gradient grid size-12 place-items-center rounded-full shadow-glow">
-              {isGallery ? <Images className="size-5 text-primary-foreground" aria-hidden /> : <Play className="size-5 translate-x-[1px] text-primary-foreground" fill="currentColor" aria-hidden />}
+          {isLocked ? (
+            <>
+              <span aria-hidden className="absolute inset-0 bg-black/25 transition-colors duration-300 group-hover/card:bg-black/10" />
+              <span className="absolute inset-0 grid place-items-center">
+                <span className="inline-flex items-center gap-1.5 rounded-pill border border-white/20 bg-black/65 px-3 py-1.5 text-[0.66rem] font-extrabold text-white shadow-lifted backdrop-blur-md transition-transform duration-300 group-hover/card:scale-105">
+                  <LockKeyhole className="size-3.5 text-primary" aria-hidden /> Locked
+                </span>
+              </span>
+            </>
+          ) : (
+            <span aria-hidden className="absolute inset-0 grid place-items-center opacity-0 transition-opacity duration-300 group-hover/card:opacity-100">
+              <span className="signal-gradient grid size-12 place-items-center rounded-full shadow-glow">
+                {isGallery ? <Images className="size-5 text-primary-foreground" aria-hidden /> : <Play className="size-5 translate-x-[1px] text-primary-foreground" fill="currentColor" aria-hidden />}
+              </span>
             </span>
-          </span>
+          )}
         </div>
       </Link>
 

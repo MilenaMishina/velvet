@@ -33,6 +33,10 @@ export const serverEnv = {
   s3SecretAccessKey: (process.env.AWS_SECRET_ACCESS_KEY ?? process.env.S3_SECRET_ACCESS_KEY ?? '').trim(),
   // Optional public base of the bucket. When empty, files are served by /api/media/<key>.
   u3PublicBase: (process.env.U3_PUBLIC_URL ?? '').trim().replace(/\/+$/, ''),
+  // Stripcash (Stripchat's official affiliate program) Models API — public feed works
+  // without a key; a free bearer token from Stripcash unlocks full server-side data.
+  stripcashApiBase: (process.env.STRIPCASH_API_BASE ?? 'https://go.rmhfrtnd.com/api/models').trim(),
+  stripcashApiToken: (process.env.STRIPCASH_API_TOKEN ?? '').trim(),
 } as const;
 
 export const publicEnv = {

@@ -140,7 +140,7 @@ export default async function HomePage() {
               </span>
               <div>
                 <p className="font-display text-xl font-extrabold tracking-[-0.02em]">Velvet Live</p>
-                <p className="mt-0.5 text-sm text-foreground-muted">Live rooms are in the works — coming to Velvet next.</p>
+                <p className="mt-0.5 text-sm text-foreground-muted">Live rooms are on now — step into tonight’s streams.</p>
               </div>
             </div>
             <span className="inline-flex items-center gap-1 text-xs font-bold text-foreground-subtle transition-colors group-hover:text-primary">

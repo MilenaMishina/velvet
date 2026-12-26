@@ -1,9 +1,27 @@
+'use client';
+
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 
 import { BrandLogo } from '@/components/layout/BrandLogo';
 import { HostFooterBand } from '@/components/layout/HostPeek';
 
+const AUTH_PATHS = ['/login', '/signup', '/maintenance'];
+
 export function Footer() {
+  const pathname = usePathname() || '/';
+  const minimal = AUTH_PATHS.includes(pathname) || pathname.startsWith('/admin');
+
+  if (minimal) {
+    return (
+      <footer className="border-t border-line py-4">
+        <p className="mx-auto max-w-[1720px] px-4 pb-16 text-center text-[0.68rem] font-semibold text-foreground-subtle sm:px-6 md:pb-0 lg:px-8">
+          Adults only · 18+ · RTA labelled · Velvet
+        </p>
+      </footer>
+    );
+  }
+
   return (
     <footer className="mt-20 border-t border-line pb-24 md:pb-8">
       <div className="mx-auto grid max-w-[1720px] gap-8 px-4 py-10 sm:px-6 md:grid-cols-[1.4fr_1fr_1fr] lg:px-8">
@@ -20,6 +38,7 @@ export function Footer() {
             <li><Link href="/trending" className="hover:text-foreground">Trending today</Link></li>
             <li><Link href="/gallery" className="hover:text-foreground">Gallery</Link></li>
             <li><Link href="/live" className="hover:text-foreground">Live</Link></li>
+            <li><Link href="/wallet" className="hover:text-foreground">Kisses wallet</Link></li>
             <li><Link href="/search" className="hover:text-foreground">Search</Link></li>
           </ul>
         </div>

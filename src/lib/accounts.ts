@@ -104,19 +104,27 @@ export async function createAuthUser(input: {
   password: string;
   displayName: string;
   role: 'member' | 'admin';
+  kisses?: number;
 }): Promise<AuthResult<AuthUser>> {
   if (!isAuthConfigured()) return { ok: false, status: 0, error: AUTH_NOT_CONFIGURED };
   try {
     await ensureSchema();
     const email = input.email.trim().toLowerCase();
     const displayName = (input.displayName.trim() || email.split('@')[0] || 'Member').slice(0, 40);
+    const welcome = Math.max(0, Math.min(100000, Math.round(input.kisses ?? 0)));
     const row = await one<UserRow>(
-      `INSERT INTO users (id, email, password_hash, display_name, role)
-       VALUES ($1, $2, $3, $4, $5)
+      `INSERT INTO users (id, email, password_hash, display_name, role, kisses)
+       VALUES ($1, $2, $3, $4, $5, $6)
        RETURNING id, email, password_hash, display_name, role, created_at::text AS created_at`,
-      [randomUUID(), email, hashPassword(input.password), displayName, input.role],
+      [randomUUID(), email, hashPassword(input.password), displayName, input.role, welcome],
     );
     if (!row) return { ok: false, status: 500, error: 'That account could not be created.' };
+    if (welcome > 0) {
+      await query(
+        `INSERT INTO kiss_ledger (user_id, delta, reason) VALUES ($1, $2, $3)`,
+        [row.id, welcome, 'Welcome bonus'],
+      ).catch(() => { /* the balance still lands on the user row */ });
+    }
     return { ok: true, data: rowToUser(row) };
   } catch (error) {
     const code = (error as { code?: string } | null)?.code;

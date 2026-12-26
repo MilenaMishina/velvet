@@ -5,6 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Heart, LayoutGrid, LogIn, LogOut, Radio, Search, Shuffle, Sparkles, TrendingUp, User } from 'lucide-react';
 
+import { KissIcon } from '@/components/KissIcon';
 import { ThemeSwitcher } from '@/components/layout/ThemeSwitcher';
 import { BrandLogo } from '@/components/layout/BrandLogo';
 import { cn } from '@/lib/utils';
@@ -23,15 +24,24 @@ export function Navbar() {
   const router = useRouter();
   const [q, setQ] = useState('');
   const [me, setMe] = useState<Me | null>(null);
+  const [kisses, setKisses] = useState(0);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
     let alive = true;
-    fetch('/api/auth/me', { cache: 'no-store' })
+    const load = () => fetch('/api/auth/me', { cache: 'no-store' })
       .then((r) => r.json())
-      .then((j) => { if (alive) { setMe(j?.data?.user ?? null); setReady(true); } })
+      .then((j) => {
+        if (!alive) return;
+        setMe(j?.data?.user ?? null);
+        setKisses(Number(j?.data?.kisses ?? 0) || 0);
+        setReady(true);
+      })
       .catch(() => { if (alive) setReady(true); });
-    return () => { alive = false; };
+    void load();
+    const onWallet = () => { void load(); };
+    window.addEventListener('velvet:wallet', onWallet);
+    return () => { alive = false; window.removeEventListener('velvet:wallet', onWallet); };
   }, [pathname]);
 
   const isActive = (href: string) => (href === '/' ? pathname === '/' : pathname === href || pathname.startsWith(href + '/'));
@@ -45,6 +55,7 @@ export function Navbar() {
   const logout = async () => {
     await fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
     setMe(null);
+    setKisses(0);
     router.refresh();
   };
 
@@ -81,10 +92,19 @@ export function Navbar() {
 
         {ready && me ? (
           <div className="flex shrink-0 items-center gap-1">
-            <Link href="/likes" title="Liked" className="grid size-9 place-items-center rounded-full text-foreground-muted transition-colors hover:bg-surface-raised hover:text-primary" aria-label="Liked posts">
+            <Link
+              href="/wallet"
+              title="Velvet Kisses wallet"
+              aria-label={`Kisses wallet, ${kisses} Kisses`}
+              className="inline-flex items-center gap-1.5 rounded-pill border border-primary/35 bg-primary/10 px-2.5 py-1.5 text-xs font-extrabold text-foreground transition-colors hover:border-primary/75 hover:bg-primary/15"
+            >
+              <KissIcon className="size-4" />
+              <span className="tabular-nums">{kisses}</span>
+            </Link>
+            <Link href="/likes" title="Liked" className="hidden size-9 place-items-center rounded-full text-foreground-muted transition-colors hover:bg-surface-raised hover:text-primary sm:grid" aria-label="Liked posts">
               <Heart className="size-4" aria-hidden />
             </Link>
-            <span className="hidden items-center gap-1.5 rounded-pill border border-line px-3 py-1.5 text-xs font-semibold text-foreground-muted lg:inline-flex">
+            <span className="hidden items-center gap-1.5 rounded-pill border border-line px-3 py-1.5 text-xs font-semibold text-foreground-muted xl:inline-flex">
               <User className="size-3.5" aria-hidden />
               {me.displayName}
             </span>

@@ -24,7 +24,7 @@ export default async function AdminPage() {
     keyPoolSummary(),
     getSettings(),
     listGallery(false),
-    many<Record<string, unknown>>(`SELECT p.id, p.site_id, s.name AS site_name, p.title, p.slug, p.kind, p.thumbnail_url, p.views, p.likes, p.media_count, p.status, p.published_at::text, p.scraped_at::text, p.pinned_at::text FROM posts p JOIN sites s ON s.id = p.site_id ORDER BY (p.pinned_at IS NOT NULL) DESC, p.pinned_at DESC NULLS LAST, COALESCE(p.published_at, p.scraped_at) DESC LIMIT 80`),
+    many<Record<string, unknown>>(`SELECT p.id, p.site_id, s.name AS site_name, p.title, p.slug, p.kind, p.thumbnail_url, p.views, p.likes, p.media_count, p.status, p.locked, p.price, p.published_at::text, p.scraped_at::text, p.pinned_at::text FROM posts p JOIN sites s ON s.id = p.site_id ORDER BY (p.pinned_at IS NOT NULL) DESC, p.pinned_at DESC NULLS LAST, COALESCE(p.published_at, p.scraped_at) DESC LIMIT 80`),
     one<{ views24: number; likes24: number; top_today: string | null }>(`
       SELECT (SELECT COUNT(*) FROM post_views WHERE created_at >= NOW() - INTERVAL '24 hours')::int AS views24,
              (SELECT COUNT(*) FROM likes WHERE created_at >= NOW() - INTERVAL '24 hours')::int AS likes24,
@@ -55,7 +55,8 @@ export default async function AdminPage() {
         posts: posts.map((p) => ({
           id: String(p.id), siteId: String(p.site_id), siteName: String(p.site_name), title: String(p.title), slug: String(p.slug), kind: String(p.kind),
           thumbnailUrl: p.thumbnail_url ? String(p.thumbnail_url) : null, views: Number(p.views ?? 0), likes: Number(p.likes ?? 0), mediaCount: Number(p.media_count ?? 0),
-          status: String(p.status), publishedAt: p.published_at ? String(p.published_at) : null, scrapedAt: String(p.scraped_at), pinnedAt: p.pinned_at ? String(p.pinned_at) : null,
+          status: String(p.status), locked: Boolean(p.locked), price: Number(p.price ?? 0),
+          publishedAt: p.published_at ? String(p.published_at) : null, scrapedAt: String(p.scraped_at), pinnedAt: p.pinned_at ? String(p.pinned_at) : null,
         })),
         engagement: { views24: recentEngagement?.views24 ?? 0, likes24: recentEngagement?.likes24 ?? 0 },
       }}

@@ -21,7 +21,9 @@ export async function GET(request: NextRequest) {
       page: Math.max(1, Number(sp.get('page')) || 1),
       perPage: Math.min(48, Math.max(1, Number(sp.get('perPage')) || 24)),
     });
-    return NextResponse.json({ data: page }, { headers: { 'Cache-Control': 'no-store' } });
+    // Locked posts never ship media URLs to the browser — the watch page unlocks them.
+    const items = page.items.map((post) => (post.locked ? { ...post, media: [], images: [], photos: [] } : post));
+    return NextResponse.json({ data: { ...page, items } }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
     console.error('[api/posts]', error);
     return NextResponse.json({ error: 'Could not load posts.' }, { status: 500 });

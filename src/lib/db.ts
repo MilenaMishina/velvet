@@ -138,6 +138,8 @@ CREATE TABLE IF NOT EXISTS posts (
   likes INTEGER NOT NULL DEFAULT 0,
   status TEXT NOT NULL DEFAULT 'published',
   pinned_at TIMESTAMPTZ,
+  locked BOOLEAN NOT NULL DEFAULT FALSE,
+  price INTEGER NOT NULL DEFAULT 0,
   content_hash TEXT,
   UNIQUE (site_id, slug)
 );
@@ -184,10 +186,30 @@ CREATE TABLE IF NOT EXISTS users (
   password_hash TEXT NOT NULL,
   display_name TEXT NOT NULL DEFAULT '',
   role TEXT NOT NULL DEFAULT 'member',
+  kisses INTEGER NOT NULL DEFAULT 0,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_lower ON users (lower(email));
+
+-- Velvet Kisses wallet: posts a member paid to unlock + the ledger behind every balance change.
+CREATE TABLE IF NOT EXISTS post_unlocks (
+  post_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (post_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_post_unlocks_user ON post_unlocks (user_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS kiss_ledger (
+  id SERIAL PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  delta INTEGER NOT NULL,
+  reason TEXT NOT NULL DEFAULT '',
+  post_id TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_kiss_ledger_user ON kiss_ledger (user_id, created_at DESC);
 
 CREATE TABLE IF NOT EXISTS sessions (
   token TEXT PRIMARY KEY,
@@ -259,6 +281,9 @@ const DEFAULT_SETTINGS: Record<string, string> = {
   live_enabled: '1',
   live_heading: 'Velvet Live',
   live_message: 'Live rooms are being wired up. Check back soon.',
+  live_affiliate_url: '',
+  // Velvet Kisses (in-app currency used to unlock locked posts)
+  welcome_kisses: '25',
   site_notice: '',
   gallery_heading: 'The Gallery',
   gallery_subheading: 'Hand-picked photo sets, uploaded by the Velvet editors.',
@@ -290,6 +315,10 @@ export async function ensureSchema(): Promise<void> {
         `ALTER TABLE posts ADD COLUMN IF NOT EXISTS media_count INTEGER NOT NULL DEFAULT 0`,
         `ALTER TABLE posts ADD COLUMN IF NOT EXISTS channel_name TEXT`,
         `ALTER TABLE posts ADD COLUMN IF NOT EXISTS channel_username TEXT`,
+        // Locked posts + in-app currency (Velvet Kisses).
+        `ALTER TABLE posts ADD COLUMN IF NOT EXISTS locked BOOLEAN NOT NULL DEFAULT FALSE`,
+        `ALTER TABLE posts ADD COLUMN IF NOT EXISTS price INTEGER NOT NULL DEFAULT 0`,
+        `ALTER TABLE users ADD COLUMN IF NOT EXISTS kisses INTEGER NOT NULL DEFAULT 0`,
         // Unit tracking per Browserless key.
         `ALTER TABLE scraper_keys ADD COLUMN IF NOT EXISTS units_limit INTEGER NOT NULL DEFAULT 1000`,
         `ALTER TABLE scraper_keys ADD COLUMN IF NOT EXISTS units_used INTEGER NOT NULL DEFAULT 0`,

@@ -3,13 +3,17 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ArrowUpRight, Calendar, Film, Images, Layers } from 'lucide-react';
 
+import { KissIcon } from '@/components/KissIcon';
 import { LikeButton } from '@/components/LikeButton';
+import { Paywall } from '@/components/Paywall';
 import { PhotoGallery } from '@/components/PhotoGallery';
 import { PostCard } from '@/components/PostCard';
 import { WatchPlayer } from '@/components/WatchPlayer';
+import { isAdminRequest } from '@/lib/admin';
 import { getCurrentUser } from '@/lib/auth';
 import { formatCompactNumber, formatRelativeTime } from '@/lib/format';
 import { getPostById, likedPostIds, relatedPosts } from '@/lib/queries';
+import { getBalance, hasUnlocked } from '@/lib/wallet';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,12 +26,21 @@ export async function generateMetadata({ params }: { params: { id: string } }): 
 export default async function WatchPage({ params, searchParams }: { params: { id: string }; searchParams: { v?: string } }) {
   const post = await getPostById(params.id);
   if (!post || post.kind === 'unknown') notFound();
-  const [user, related] = await Promise.all([getCurrentUser(), relatedPosts(post, 8)]);
+  const [user, related, adminView] = await Promise.all([getCurrentUser(), relatedPosts(post, 8), isAdminRequest()]);
   const likedSet = user ? await likedPostIds(user.id) : new Set<string>();
+  const liked = likedSet.has(post.id);
+
+  // A locked post is shown as a blurred paywall until the member pays its Kisses price
+  // (site admins and the operator console can preview it freely).
+  const unlocked = user ? await hasUnlocked(user.id, post.id) : false;
+  const viewerBypass = adminView || user?.role === 'admin';
+  const lockedForViewer = Boolean(post.locked) && post.price > 0 && !viewerBypass && !unlocked;
+  const balance = user && lockedForViewer ? await getBalance(user.id) : 0;
+
   // post.photos: every image on a gallery post; on a video post, the extra photos beyond the video posters.
   const photos = post.photos;
   const isGalleryOnly = post.kind === 'gallery' && post.media.length === 0;
-  const liked = likedSet.has(post.id);
+  const cover = post.thumbnailUrl || post.media[0]?.thumbnailUrl || null;
 
   return (
     <div className="mx-auto max-w-[1720px] px-4 py-6 sm:px-6 lg:px-8">
@@ -41,8 +54,21 @@ export default async function WatchPage({ params, searchParams }: { params: { id
 
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="min-w-0 space-y-6">
-          {/* ── Player / gallery ─────────────────────────────────────────── */}
-          {isGalleryOnly ? (
+          {/* ── Player / paywall / gallery ─────────────────────────────────── */}
+          {lockedForViewer ? (
+            <>
+              <Paywall
+                postId={post.id}
+                price={post.price}
+                balance={balance}
+                signedIn={Boolean(user)}
+                thumbnailUrl={cover}
+                title={post.title}
+                kind={post.kind}
+              />
+              <LikeButton postId={post.id} initialLikes={post.likes} initialLiked={liked} signedIn={Boolean(user)} />
+            </>
+          ) : isGalleryOnly ? (
             <>
               <PhotoGallery photos={photos} title={post.title} />
               <LikeButton postId={post.id} initialLikes={post.likes} initialLiked={liked} signedIn={Boolean(user)} />
@@ -68,6 +94,11 @@ export default async function WatchPage({ params, searchParams }: { params: { id
             <h1 className="font-display text-2xl font-extrabold leading-tight tracking-[-0.03em] sm:text-[2rem]">{post.title}</h1>
             <div className="mt-3 flex flex-wrap items-center gap-2 text-xs font-semibold text-foreground-muted">
               <Link href={`/s/${post.siteId}`} className="rounded-pill px-3 py-1.5 text-white" style={{ background: `linear-gradient(120deg, ${post.siteAccent}, ${post.siteAccent}cc)` }}>{post.siteName}</Link>
+              {post.locked && !lockedForViewer ? (
+                <span className="inline-flex items-center gap-1.5 rounded-pill border border-primary/35 bg-primary/10 px-3 py-1.5 text-primary">
+                  <KissIcon className="size-3.5" /> Unlocked{unlocked ? '' : ' · admin preview'}
+                </span>
+              ) : null}
               {post.kind === 'video' ? <span className="inline-flex items-center gap-1.5 rounded-pill border border-line px-3 py-1.5"><Film className="size-3.5" aria-hidden />{post.mediaCount} {post.mediaCount === 1 ? 'video' : 'videos'}</span> : null}
               {photos.length > 0 ? <span className="inline-flex items-center gap-1.5 rounded-pill border border-line px-3 py-1.5"><Images className="size-3.5" aria-hidden />{photos.length} {photos.length === 1 ? 'photo' : 'photos'}</span> : null}
               <span className="inline-flex items-center gap-1.5 rounded-pill border border-line px-3 py-1.5"><Calendar className="size-3.5" aria-hidden /><span suppressHydrationWarning>{formatRelativeTime(post.publishedAt ?? post.scrapedAt)}</span></span>
@@ -100,6 +131,17 @@ export default async function WatchPage({ params, searchParams }: { params: { id
               <Layers className="size-3.5" aria-hidden /> More from {post.siteName}
             </Link>
           </div>
+
+          <Link href="/wallet" className="group flex items-center gap-3 rounded-card border border-primary/25 bg-primary/[0.07] p-4 transition-colors hover:border-primary/55">
+            <span className="grid size-11 shrink-0 place-items-center rounded-control border border-primary/30 bg-black/30">
+              <KissIcon className="size-6" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-display text-base font-extrabold leading-tight">Velvet Kisses</span>
+              <span className="mt-0.5 block text-xs text-foreground-muted">Spend Kisses to unlock locked posts.</span>
+            </span>
+            <ArrowUpRight className="size-4 shrink-0 text-foreground-subtle transition-colors group-hover:text-primary" aria-hidden />
+          </Link>
 
           {related.length > 0 ? (
             <section>

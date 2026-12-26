@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { cookies } from 'next/headers';
 
-import { ensureSchema, query, one, tx } from '@/lib/db';
+import { ensureSchema, getSetting, query, one, tx } from '@/lib/db';
 import { publicEnv } from '@/lib/env';
 import {
   AUTH_NOT_CONFIGURED,
@@ -137,9 +137,15 @@ export async function registerUser(input: { email: string; password: string; dis
   const existing = await hasAnyAuthUser();
   if (!existing.ok) return { ok: false, error: existing.error, status: upstreamStatus(existing.status) };
 
+  let welcomeKisses = 25;
+  try {
+    const raw = Number(await getSetting('welcome_kisses', '25'));
+    if (Number.isFinite(raw) && raw >= 0) welcomeKisses = Math.round(raw);
+  } catch { /* keep default */ }
   const created = await createAuthUser({
     email, password: input.password, displayName,
     role: existing.data ? 'member' : 'admin',
+    kisses: welcomeKisses,
   });
   if (!created.ok) return { ok: false, error: created.error, status: upstreamStatus(created.status, 400) };
   return { ok: true, user: created.data };
@@ -156,26 +162,32 @@ export async function authenticate(email: string, password: string): Promise<Aut
 export interface AdminUserRow extends AuthUser {
   sessions: number;
   lastLoginAt: string | null;
+  kisses: number;
 }
 
 export async function adminUserRows(limit = 200): Promise<AuthResult<AdminUserRow[]>> {
   const users = await listAuthUsers(limit);
   if (!users.ok) return users;
   let stats: { user_id: string; n: number; last_login: string }[] = [];
+  let balances: { id: string; kisses: number }[] = [];
   try {
     await ensureSchema();
     const res = await query<{ user_id: string; n: number; last_login: string }>(
       `SELECT user_id, COUNT(*)::int AS n, MAX(created_at)::text AS last_login FROM sessions GROUP BY user_id`,
     );
     stats = res.rows;
+    const bals = await query<{ id: string; kisses: number }>(`SELECT id, kisses FROM users`);
+    balances = bals.rows;
   } catch { /* stats are cosmetic */ }
   const byId = new Map(stats.map((s) => [s.user_id, s]));
+  const balanceById = new Map(balances.map((b) => [b.id, Number(b.kisses ?? 0)]));
   return {
     ok: true,
     data: users.data.map((u) => ({
       ...u,
       sessions: byId.get(u.id)?.n ?? 0,
       lastLoginAt: byId.get(u.id)?.last_login ?? null,
+      kisses: balanceById.get(u.id) ?? 0,
     })),
   };
 }

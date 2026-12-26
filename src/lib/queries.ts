@@ -56,6 +56,10 @@ export interface PostCard {
   scrapedAt: string;
   aspectRatio: number;
   pinnedAt: string | null;
+  /** Locked posts need a Kisses payment before the media is revealed. */
+  locked: boolean;
+  /** Price in Velvet Kisses. */
+  price: number;
 }
 
 export interface GalleryItem {
@@ -102,12 +106,20 @@ function rowToPost(r: Row, siteAccent = '#FF3D7F'): PostCard {
     scrapedAt: r.scraped_at ? new Date(String(r.scraped_at)).toISOString() : new Date().toISOString(),
     aspectRatio: Number(r.site_aspect ?? 0.75),
     pinnedAt: r.pinned_at ? new Date(String(r.pinned_at)).toISOString() : null,
+    locked: Boolean(r.locked),
+    price: Math.max(0, Number(r.price ?? 0)),
   };
+}
+
+/** Cards never need media URLs for a locked post — strip them so the paywall cannot be bypassed. */
+function publicCard(post: PostCard): PostCard {
+  if (!post.locked) return post;
+  return { ...post, media: [], images: [], photos: [] };
 }
 
 const POST_SELECT = `
   p.id, p.site_id, p.slug, p.url, p.kind, p.title, p.description, p.thumbnail_url, p.images, p.media, p.media_count,
-  p.categories, p.views, p.likes, p.published_at, p.scraped_at, p.pinned_at,
+  p.categories, p.views, p.likes, p.published_at, p.scraped_at, p.pinned_at, p.locked, p.price,
   s.name AS site_name, s.accent AS site_accent, s.aspect_ratio AS site_aspect
   FROM posts p JOIN sites s ON s.id = p.site_id
 `;
@@ -222,7 +234,7 @@ async function listPostsUncached(params: ListPostsParams): Promise<PostPage> {
     values,
   );
   const total = rows.length ? Number(rows[0]!._total ?? 0) : (page > 1 ? await countPosts(whereSql, values.slice(0, values.length - 2)) : 0);
-  return { items: rows.map((r) => rowToPost(r)), total, page, perPage, hasMore: page * perPage < total };
+  return { items: rows.map((r) => publicCard(rowToPost(r))), total, page, perPage, hasMore: page * perPage < total };
 }
 
 async function countPosts(whereSql: string, values: unknown[]): Promise<number> {
@@ -238,7 +250,7 @@ export async function getPostById(id: string): Promise<(PostCard & { postDescrip
 async function getPostByIdUncached(id: string): Promise<(PostCard & { postDescription: string | null; siteDomain: string }) | null> {
   const r = await one<Row>(
     `SELECT p.id, p.site_id, p.slug, p.url, p.kind, p.title, p.description, p.thumbnail_url, p.images, p.media, p.media_count,
-       p.categories, p.views, p.likes, p.published_at, p.scraped_at, p.pinned_at,
+       p.categories, p.views, p.likes, p.published_at, p.scraped_at, p.pinned_at, p.locked, p.price,
        s.name AS site_name, s.accent AS site_accent, s.aspect_ratio AS site_aspect,
        p.post_description, s.domain AS site_domain, s.base_url AS site_base
      FROM posts p JOIN sites s ON s.id = p.site_id WHERE p.id = $1`,
@@ -260,12 +272,12 @@ async function relatedPostsUncached(post: PostCard, limit: number): Promise<Post
      ORDER BY (p.site_id = $2) DESC, COALESCE(p.published_at, p.scraped_at) DESC LIMIT $4`,
     [post.id, post.siteId, post.categories.slice(0, 8), limit],
   );
-  return rows.map((r) => rowToPost(r));
+  return rows.map((r) => publicCard(rowToPost(r)));
 }
 
 export async function getPinned(limit = 6): Promise<PostCard[]> {
   const rows = await many<Row>(`SELECT ${POST_SELECT} WHERE p.status = 'published' AND p.pinned_at IS NOT NULL ORDER BY p.pinned_at DESC LIMIT $1`, [limit]);
-  return rows.map((r) => rowToPost(r));
+  return rows.map((r) => publicCard(rowToPost(r)));
 }
 
 export interface HomeData {
@@ -368,6 +380,17 @@ export async function listLikedPosts(userId: string, limit = 60): Promise<PostCa
   await ensureBooted();
   const rows = await many<Row>(
     `SELECT ${POST_SELECT} JOIN likes l ON l.post_id = p.id AND l.user_id = $1 ORDER BY l.created_at DESC LIMIT $2`,
+    [userId, limit],
+  );
+  return rows.map((r) => publicCard(rowToPost(r)));
+}
+
+/** Posts this member unlocked with Kisses, newest unlock first. */
+export async function listUnlockedPosts(userId: string, limit = 40): Promise<PostCard[]> {
+  await ensureBooted();
+  const rows = await many<Row>(
+    `SELECT ${POST_SELECT} JOIN post_unlocks u ON u.post_id = p.id AND u.user_id = $1
+     WHERE p.status = 'published' ORDER BY u.created_at DESC LIMIT $2`,
     [userId, limit],
   );
   return rows.map((r) => rowToPost(r));
