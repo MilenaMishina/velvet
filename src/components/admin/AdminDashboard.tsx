@@ -4,9 +4,9 @@ import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
-  Activity, Bot, Check, Clock, Database, Eye, ExternalLink, Film, Heart, Image as ImageIcon, KeyRound,
-  LayoutDashboard, Loader2, Lock, LockOpen, LogOut, Palette, Pin, PinOff, Play, Plus, RefreshCw, Search, Settings as SettingsIcon,
-  ShieldCheck, Sparkles, Trash2, TriangleAlert, Upload, UserCog, Wrench, X, Zap,
+  Activity, Bot, Check, Clock, Database, Eye, EyeOff, ExternalLink, Film, Heart, Image as ImageIcon, KeyRound,
+  LayoutDashboard, Loader2, Lock, LockOpen, LogOut, Palette, Pencil, Pin, PinOff, Play, Plus, RefreshCw, Save, Search, Settings as SettingsIcon,
+  ShieldCheck, Sparkles, Trash2, TriangleAlert, Upload, UserCheck, UserCog, UserX, Wrench, X, Zap,
 } from 'lucide-react';
 
 import { KissIcon } from '@/components/KissIcon';
@@ -24,7 +24,7 @@ interface Pool { total: number; ok: number; exhausted: number; invalid: number; 
 interface ProviderRow { id: number; label: string; kind: string; base_url: string; api_key: string; model: string; priority: number; enabled: boolean; last_ok_at: string | null; last_error: string | null; hasKey?: boolean }
 interface ProviderKind { kind: string; label: string; defaultBase: string; models: string[] }
 interface RunRow { id: number; siteId: string | null; trigger: string; startedAt: string; finishedAt: string | null; status: string; pages: number; added: number; updated: number; errors: number; notes: unknown }
-interface UserRow { id: string; email: string; displayName: string; role: 'member' | 'admin'; createdAt: string; sessions: number; lastLoginAt: string | null; kisses: number }
+interface UserRow { id: string; email: string; displayName: string; role: 'member' | 'admin'; suspended: boolean; createdAt: string; sessions: number; lastLoginAt: string | null; kisses: number }
 interface GalleryRow { id: string; title: string | null; caption: string | null; imageUrl: string; position: number; status: string; createdAt: string }
 interface PostRow { id: string; siteId: string; siteName: string; title: string; slug: string; kind: string; thumbnailUrl: string | null; views: number; likes: number; mediaCount: number; status: string; locked: boolean; price: number; publishedAt: string | null; scrapedAt: string; pinnedAt: string | null }
 interface AdminData {
@@ -69,10 +69,13 @@ export function AdminDashboard({ initial }: { initial: AdminData }) {
   const [data, setData] = useState<AdminData>(initial);
   const [toast, setToast] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [lastRefreshed, setLastRefreshed] = useState<number | null>(null);
   const showToast = useCallback((kind: 'ok' | 'err', text: string) => { setToast({ kind, text }); setTimeout(() => setToast(null), 4200); }, []);
 
-  const refreshAll = useCallback(async () => {
+  const refreshAll = useCallback(async (silent = false) => {
+    if (refreshing) return;
     setRefreshing(true);
+    if (!silent) showToast('ok', 'Refreshing live data…');
     try {
       const [keys, runs, sites, gallery, posts, users, settings, ai] = await Promise.all([
         api<{ keys: KeyRow[]; summary: Pool }>('/api/admin/scraper/keys'),
@@ -84,6 +87,7 @@ export function AdminDashboard({ initial }: { initial: AdminData }) {
         api<{ settings: Record<string, string> }>('/api/admin/settings'),
         api<{ providers: ProviderRow[]; kinds: ProviderKind[] }>('/api/admin/ai'),
       ]);
+      const failed = [keys, runs, sites, gallery, posts, users, settings, ai].filter((r) => !r.ok).length;
       setData((d) => ({
         ...d,
         keys: keys.ok && keys.data ? keys.data.keys : d.keys,
@@ -110,7 +114,8 @@ export function AdminDashboard({ initial }: { initial: AdminData }) {
         })) : d.posts,
       }));
       router.refresh();
-      showToast('ok', 'Refreshed');
+      setLastRefreshed(Date.now());
+      if (!silent) showToast(failed ? 'err' : 'ok', failed ? `Refreshed · ${failed} section${failed === 1 ? '' : 's'} had a warning` : 'All data refreshed just now');
     } finally {
       setRefreshing(false);
     }
@@ -119,33 +124,65 @@ export function AdminDashboard({ initial }: { initial: AdminData }) {
   const logout = async () => { await fetch('/api/admin/logout', { method: 'POST' }).catch(() => {}); router.refresh(); };
 
   return (
-    <div className="mx-auto max-w-[1720px] px-4 py-8 sm:px-6 lg:px-8">
+    <>
+      <header className="nav-surface fixed inset-x-0 top-0 z-50 h-16 border-b border-line">
+        <div className="signal-gradient absolute inset-x-0 bottom-[-1px] h-px opacity-70" aria-hidden />
+        <div className="mx-auto flex h-full max-w-[1720px] items-center gap-3 px-4 sm:px-6 lg:px-8">
+          <Link href="/" className="flex min-w-0 items-center gap-2.5" title="Back to the visitor site">
+            <span className="signal-gradient grid size-9 shrink-0 place-items-center rounded-control shadow-glow"><ShieldCheck className="size-[1.05rem] text-primary-foreground" aria-hidden /></span>
+            <span className="min-w-0">
+              <span className="block truncate font-display text-base font-extrabold leading-none">Velvet Admin</span>
+              <span className="mt-0.5 block text-[0.58rem] font-bold uppercase tracking-[0.14em] text-foreground-subtle">Operator console</span>
+            </span>
+            <span className="ml-1 hidden shrink-0 rounded-pill border border-brass/40 bg-brass/10 px-2 py-0.5 text-[0.56rem] font-extrabold uppercase tracking-[0.12em] text-brass sm:inline">Separate panel</span>
+          </Link>
+          <span className="mx-auto hidden items-center gap-2 rounded-pill border border-line bg-surface/60 px-3.5 py-1.5 text-xs font-semibold text-foreground-subtle md:inline-flex" aria-live="polite">
+            {refreshing ? (
+              <><Loader2 className="size-3.5 animate-spin text-primary" aria-hidden /> <span className="text-foreground">Refreshing live data…</span></>
+            ) : lastRefreshed ? (
+              <><Check className="size-3.5 text-success" aria-hidden /> <span>Synced <span className="text-foreground-muted">{formatRelativeTime(new Date(lastRefreshed).toISOString())}</span></span></>
+            ) : (
+              <>Admin view · the visitor navbar is hidden here</>
+            )}
+          </span>
+          <div className="ml-auto flex items-center gap-1.5">
+            <button type="button" onClick={() => void refreshAll()} disabled={refreshing} className="inline-flex items-center gap-1.5 rounded-pill border border-line bg-surface/70 px-3.5 py-2 text-xs font-bold text-foreground-muted transition-colors hover:border-primary/60 hover:text-foreground disabled:opacity-60">
+              <RefreshCw className={cn('size-3.5', refreshing && 'animate-spin')} aria-hidden />
+              <span className="hidden sm:inline">{refreshing ? 'Refreshing…' : 'Refresh data'}</span>
+            </button>
+            <Link href="/" className="hidden items-center gap-1.5 rounded-pill border border-line bg-surface/70 px-3.5 py-2 text-xs font-bold text-foreground-muted transition-colors hover:border-primary/60 hover:text-foreground sm:inline-flex">
+              <ExternalLink className="size-3.5" aria-hidden /> View site
+            </Link>
+            <button type="button" onClick={() => void logout()} title="Sign out of the operator console" className="inline-flex items-center gap-1.5 rounded-pill border border-line bg-surface/70 px-3.5 py-2 text-xs font-bold text-foreground-muted transition-colors hover:border-danger/60 hover:text-danger">
+              <LogOut className="size-3.5" aria-hidden /> <span className="hidden sm:inline">Sign out</span>
+            </button>
+          </div>
+        </div>
+        {refreshing ? <span className="admin-progress absolute inset-x-0 bottom-0 h-0.5 overflow-hidden" aria-hidden><span className="block h-full w-1/3 bg-primary" /></span> : null}
+      </header>
+      <div className="mx-auto max-w-[1720px] px-4 pb-8 pt-6 sm:px-6 lg:px-8">
       <div className="flex flex-col gap-6 lg:flex-row">
         {/* Sidebar */}
         <aside className="lg:w-60 lg:shrink-0">
-          <div className="panel rounded-card p-4 lg:sticky lg:top-24">
-            <div className="flex items-center gap-2.5 px-1 pb-3">
-              <span className="signal-gradient grid size-9 place-items-center rounded-control shadow-glow"><ShieldCheck className="size-[1.05rem] text-primary-foreground" aria-hidden /></span>
-              <div className="min-w-0 flex-1"><p className="font-display text-base font-extrabold leading-none">Velvet Admin</p><p className="mt-1 text-[0.65rem] font-semibold text-foreground-subtle">Operator console</p></div>
-              <button type="button" onClick={() => void refreshAll()} disabled={refreshing} aria-label="Refresh admin data" title="Refresh" className="grid size-8 shrink-0 place-items-center rounded-full border border-line text-foreground-muted transition-colors hover:border-primary/60 hover:text-foreground disabled:opacity-60">
-                <RefreshCw className={cn('size-3.5', refreshing && 'animate-spin')} aria-hidden />
-              </button>
-            </div>
-            <nav className="no-scrollbar -mx-1 flex gap-1 overflow-x-auto lg:mx-0 lg:flex-col" aria-label="Admin sections">
+          <div className="panel rounded-card p-3 lg:sticky lg:top-24">
+            <p className="px-2 pb-2 pt-1 text-[0.6rem] font-extrabold uppercase tracking-[0.16em] text-foreground-subtle">Manage</p>
+            <nav className="no-scrollbar -mx-1 flex gap-1 overflow-x-auto px-1 lg:mx-0 lg:flex-col lg:overflow-visible lg:px-0" aria-label="Admin sections">
               {TABS.map((t) => {
                 const Icon = t.icon;
+                const badge = t.id === 'posts' ? formatCompactNumber(data.stats.posts)
+                  : t.id === 'users' ? String(data.users.length)
+                    : t.id === 'sites' ? String(data.sites.length)
+                      : t.id === 'keys' ? String(data.keys.length)
+                        : t.id === 'gallery' ? String(data.gallery.length) : null;
                 return (
-                  <button key={t.id} type="button" onClick={() => setTab(t.id)} className={cn('flex shrink-0 items-center gap-2.5 rounded-control px-3 py-2 text-[0.8rem] font-semibold transition-colors', tab === t.id ? 'bg-surface-raised text-foreground' : 'text-foreground-muted hover:bg-surface-raised/60 hover:text-foreground')}>
+                  <button key={t.id} type="button" aria-current={tab === t.id ? 'page' : undefined} onClick={() => { setTab(t.id); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className={cn('flex shrink-0 items-center gap-2.5 rounded-control px-3 py-2 text-[0.8rem] font-semibold transition-all', tab === t.id ? 'bg-surface-raised text-foreground shadow-sm' : 'text-foreground-muted hover:bg-surface-raised/60 hover:text-foreground')}>
                     <Icon className={cn('size-4', tab === t.id ? 'text-primary' : '')} aria-hidden />
-                    {t.label}
+                    <span>{t.label}</span>
+                    {badge ? <span className="ml-auto hidden rounded-pill bg-surface-sunken px-1.5 py-0.5 text-[0.58rem] font-bold tabular-nums text-foreground-subtle lg:inline">{badge}</span> : null}
                   </button>
                 );
               })}
             </nav>
-            <div className="mt-4 hidden border-t border-line pt-3 lg:block">
-              <Link href="/" className="flex items-center gap-2 rounded-control px-3 py-2 text-xs font-semibold text-foreground-muted hover:text-foreground"><ExternalLink className="size-3.5" aria-hidden /> View site</Link>
-              <button type="button" onClick={() => void logout()} className="flex w-full items-center gap-2 rounded-control px-3 py-2 text-xs font-semibold text-foreground-muted hover:text-danger"><LogOut className="size-3.5" aria-hidden /> Sign out</button>
-            </div>
           </div>
         </aside>
 
@@ -164,11 +201,13 @@ export function AdminDashboard({ initial }: { initial: AdminData }) {
       </div>
 
       {toast ? (
-        <div className={cn('fixed bottom-6 left-1/2 z-[70] -translate-x-1/2 rounded-pill px-5 py-2.5 text-sm font-bold shadow-lifted', toast.kind === 'ok' ? 'bg-success text-black' : 'bg-danger text-white')}>
+        <div role="status" className={cn('animate-toast-in fixed bottom-6 left-1/2 z-[100] flex -translate-x-1/2 items-center gap-2 rounded-pill px-5 py-2.5 text-sm font-bold shadow-lifted', toast.kind === 'ok' ? 'bg-success text-black' : 'bg-danger text-white')}>
+          {toast.kind === 'ok' ? <Check className="size-4 shrink-0" aria-hidden /> : <TriangleAlert className="size-4 shrink-0" aria-hidden />}
           {toast.text}
         </div>
       ) : null}
     </div>
+    </>
   );
 }
 
@@ -205,11 +244,12 @@ function OverviewTab({ data, onRefresh, refreshing }: { data: AdminData; onRefre
         </button>
       </SectionHead>
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
         <Stat label="Posts" value={formatCompactNumber(data.stats.posts)} hint={`${formatCompactNumber(data.stats.today)} in the last 24h`} icon={Film} />
         <Stat label="Videos" value={formatCompactNumber(data.stats.videos)} hint={`${formatCompactNumber(data.stats.gallery)} gallery photos`} icon={Play} />
         <Stat label="Views" value={formatCompactNumber(data.stats.views)} hint={`${formatCompactNumber(data.engagement.views24)} in the last 24h`} icon={Eye} />
         <Stat label="Likes" value={formatCompactNumber(data.stats.likes)} hint={`${formatCompactNumber(data.engagement.likes24)} in the last 24h`} icon={Heart} />
+        <Stat label="Members" value={formatCompactNumber(data.stats.users)} hint={`${data.users.filter((u) => u.suspended).length} suspended`} icon={UserCog} />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
@@ -733,73 +773,177 @@ function PostsTab({ data, onRefresh, toast }: { data: AdminData; onRefresh: () =
 
 /* ---------------------------------- users ---------------------------------- */
 
-function UsersTab({ data, onRefresh, toast }: { data: AdminData; onRefresh: () => Promise<void>; toast: (k: 'ok' | 'err', t: string) => void }) {
-  const [grant, setGrant] = useState<{ id: string; amount: string } | null>(null);
+function UsersTab({ data, onRefresh, toast }: { data: AdminData; onRefresh: (silent?: boolean) => Promise<void>; toast: (k: 'ok' | 'err', t: string) => void }) {
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<'all' | 'member' | 'admin' | 'suspended'>('all');
+  const [editing, setEditing] = useState<string | null>(null);
+  const [draft, setDraft] = useState({ displayName: '', email: '', role: 'member' as 'member' | 'admin', kisses: '', password: '' });
   const [rowBusy, setRowBusy] = useState<string | null>(null);
-  const patch = async (id: string, role: 'admin' | 'member') => { setRowBusy(id); const r = await api('/api/admin/users', { method: 'PATCH', body: JSON.stringify({ id, role }) }); setRowBusy(null); toast(r.ok ? 'ok' : 'err', r.ok ? `Role set to ${role}` : r.error || 'Failed'); await onRefresh(); };
-  const remove = async (id: string) => { if (!window.confirm('Delete this account and its likes? This cannot be undone.')) return; setRowBusy(id); const r = await api(`/api/admin/users?id=${encodeURIComponent(id)}`, { method: 'DELETE' }); setRowBusy(null); toast(r.ok ? 'ok' : 'err', r.ok ? 'Account deleted' : r.error || 'Failed'); await onRefresh(); };
-  const adjust = async (id: string) => {
-    const delta = Math.round(Number(grant?.amount));
-    if (!Number.isFinite(delta) || delta === 0) { toast('err', 'Enter a non-zero Kisses amount (negative removes)'); return; }
-    setRowBusy(id);
-    const r = await api('/api/admin/users', { method: 'PATCH', body: JSON.stringify({ id, kissesDelta: delta }) });
-    setRowBusy(null);
-    toast(r.ok ? 'ok' : 'err', r.ok ? `${delta > 0 ? 'Gifted' : 'Removed'} ${Math.abs(delta)} ${Math.abs(delta) === 1 ? 'Kiss' : 'Kisses'}` : r.error || 'Failed');
-    if (r.ok) setGrant(null);
-    await onRefresh();
+  const [showPassword, setShowPassword] = useState(false);
+
+  const openEditor = (u: UserRow) => {
+    if (editing === u.id) { setEditing(null); return; }
+    setEditing(u.id);
+    setDraft({ displayName: u.displayName, email: u.email, role: u.role, kisses: String(u.kisses ?? 0), password: '' });
+    setShowPassword(false);
   };
+
+  const save = async (u: UserRow) => {
+    if (rowBusy) return;
+    const body: Record<string, unknown> = { id: u.id };
+    const name = draft.displayName.trim();
+    if (!name) { toast('err', 'Display name cannot be empty.'); return; }
+    if (name !== u.displayName) body.displayName = name;
+    const email = draft.email.trim().toLowerCase();
+    if (!email) { toast('err', 'Email cannot be empty.'); return; }
+    if (email !== u.email.toLowerCase()) body.email = email;
+    if (draft.role !== u.role) body.role = draft.role;
+    const kissesNum = Number(draft.kisses);
+    if (draft.kisses.trim() === '' || !Number.isFinite(kissesNum) || kissesNum < 0) { toast('err', 'Enter a Kisses balance of 0 or more.'); return; }
+    if (Math.round(kissesNum) !== Number(u.kisses ?? 0)) body.kissesSet = Math.round(kissesNum);
+    if (draft.password) {
+      if (draft.password.length < 8) { toast('err', 'New password needs at least 8 characters.'); return; }
+      body.password = draft.password;
+    }
+    if (Object.keys(body).length === 1) { toast('err', 'Nothing changed yet.'); return; }
+    setRowBusy(u.id);
+    const r = await api<{ notice?: string }>('/api/admin/users', { method: 'PATCH', body: JSON.stringify(body) });
+    setRowBusy(null);
+    if (!r.ok) { toast('err', r.error || 'Could not update the account'); return; }
+    toast('ok', `${u.displayName} updated${body.password ? ' · password changed' : ''}`);
+    setEditing(null);
+    await onRefresh(true);
+  };
+
+  const adjustKisses = async (u: UserRow, delta: number) => {
+    if (rowBusy) return;
+    setRowBusy(u.id);
+    const r = await api('/api/admin/users', { method: 'PATCH', body: JSON.stringify({ id: u.id, kissesDelta: delta }) });
+    setRowBusy(null);
+    toast(r.ok ? 'ok' : 'err', r.ok ? `${delta > 0 ? 'Gifted' : 'Removed'} ${Math.abs(delta)} ${Math.abs(delta) === 1 ? 'Kiss' : 'Kisses'} ${delta > 0 ? 'to' : 'from'} ${u.displayName}` : r.error || 'Failed');
+    await onRefresh(true);
+  };
+
+  const toggleSuspend = async (u: UserRow) => {
+    const next = !u.suspended;
+    if (next && !window.confirm(`Suspend ${u.displayName}? They are signed out everywhere and cannot sign in until reactivated.`)) return;
+    setRowBusy(u.id);
+    const r = await api('/api/admin/users', { method: 'PATCH', body: JSON.stringify({ id: u.id, suspended: next }) });
+    setRowBusy(null);
+    toast(r.ok ? 'ok' : 'err', r.ok ? (next ? `${u.displayName} suspended` : `${u.displayName} reactivated`) : r.error || 'Failed');
+    await onRefresh(true);
+  };
+
+  const remove = async (u: UserRow) => {
+    if (!window.confirm(`Delete ${u.displayName} (${u.email}) permanently from the database? Their likes, unlocks, Kisses history and sessions are removed too. This cannot be undone.`)) return;
+    setRowBusy(u.id);
+    const r = await api(`/api/admin/users?id=${encodeURIComponent(u.id)}`, { method: 'DELETE' });
+    setRowBusy(null);
+    toast(r.ok ? 'ok' : 'err', r.ok ? `${u.displayName} deleted from the database` : r.error || 'Failed');
+    if (r.ok && editing === u.id) setEditing(null);
+    await onRefresh(true);
+  };
+
+  const users = data.users.filter((u) => {
+    if (filter === 'admin' && u.role !== 'admin') return false;
+    if (filter === 'suspended' && !u.suspended) return false;
+    if (filter === 'member' && u.role !== 'member') return false;
+    const q = query.trim().toLowerCase();
+    if (q && !`${u.displayName} ${u.email}`.toLowerCase().includes(q)) return false;
+    return true;
+  });
+  const suspendedCount = data.users.filter((u) => u.suspended).length;
+
   return (
     <div className="space-y-6">
-      <SectionHead title="Users" sub="Accounts live in your database (Altare Postgres). Promote, demote, gift Velvet Kisses or remove them here." />
+      <SectionHead title="Users" sub="Full control over every account: edit names, emails and passwords, set Kisses balances, change roles, suspend or delete.">
+        <div className="flex items-center gap-2 text-xs font-bold text-foreground-muted">
+          <span className="rounded-pill border border-line bg-surface/70 px-3 py-1.5">{data.users.length} {data.users.length === 1 ? 'account' : 'accounts'}</span>
+          {suspendedCount > 0 ? <span className="rounded-pill border border-warning/40 bg-warning/10 px-3 py-1.5 text-warning">{suspendedCount} suspended</span> : null}
+        </div>
+      </SectionHead>
       {data.userError ? <p className="rounded-card border border-danger/40 bg-danger/10 p-4 text-sm text-danger">Could not load accounts: {data.userError}</p> : null}
-      <div className="panel overflow-hidden rounded-card">
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[760px] text-left text-sm">
-            <thead><tr className="border-b border-line text-[0.65rem] font-bold uppercase tracking-[0.08em] text-foreground-subtle"><th className="px-4 py-3">Account</th><th className="px-4 py-3">Role</th><th className="px-4 py-3">Kisses</th><th className="px-4 py-3">Joined</th><th className="px-4 py-3">Last sign-in</th><th className="px-4 py-3 text-right">Actions</th></tr></thead>
-            <tbody>
-              {data.users.length === 0 ? <tr><td colSpan={6} className="px-4 py-8 text-center text-sm text-foreground-subtle">No accounts yet.</td></tr> : null}
-              {data.users.map((u) => (
-                <Fragment key={u.id}>
-                <tr className="border-b border-line/60 last:border-0">
-                  <td className="px-4 py-3"><p className="font-semibold">{u.displayName}</p><p className="text-xs text-foreground-subtle">{u.email}</p></td>
-                  <td className="px-4 py-3"><span className={cn('rounded-pill px-2 py-0.5 text-[0.62rem] font-bold uppercase', u.role === 'admin' ? 'bg-brass/15 text-brass' : 'bg-surface-raised text-foreground-muted')}>{u.role}</span></td>
-                  <td className="px-4 py-3"><span className="inline-flex items-center gap-1.5 font-extrabold tabular-nums"><KissIcon className="size-4" />{u.kisses ?? 0}</span></td>
-                  <td className="px-4 py-3 text-xs text-foreground-muted">{formatDateTime(u.createdAt)}</td>
-                  <td className="px-4 py-3 text-xs text-foreground-muted" suppressHydrationWarning>{u.lastLoginAt ? formatRelativeTime(u.lastLoginAt) : 'never'}</td>
-                  <td className="px-4 py-3">
-                    <div className="flex items-center justify-end gap-1.5">
-                      <button type="button" disabled={rowBusy === u.id} onClick={() => setGrant(grant?.id === u.id ? null : { id: u.id, amount: '25' })} className="inline-flex items-center gap-1 rounded-pill border border-primary/40 px-2.5 py-1 text-[0.66rem] font-bold text-primary hover:bg-primary/10 disabled:opacity-50"><KissIcon className="size-3" /> Kisses</button>
-                      <button type="button" disabled={rowBusy === u.id} onClick={() => void patch(u.id, u.role === 'admin' ? 'member' : 'admin')} className="rounded-pill border border-line px-2.5 py-1 text-[0.66rem] font-bold text-foreground-muted hover:text-foreground disabled:opacity-50">{u.role === 'admin' ? 'Make member' : 'Make admin'}</button>
-                      <button type="button" disabled={rowBusy === u.id} onClick={() => void remove(u.id)} aria-label="Delete account" className="grid size-7 place-items-center rounded-full text-foreground-subtle hover:bg-danger/15 hover:text-danger disabled:opacity-50">{rowBusy === u.id ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <Trash2 className="size-3.5" aria-hidden />}</button>
-                    </div>
-                  </td>
-                </tr>
-                {grant?.id === u.id ? (
-                  <tr className="border-b border-line/60 bg-surface-sunken/60">
-                    <td colSpan={6} className="px-4 py-3">
-                      <form onSubmit={(e) => { e.preventDefault(); void adjust(u.id); }} className="flex flex-wrap items-center gap-2">
-                        <span className="text-xs font-bold text-foreground-muted">Adjust {u.displayName}’s Kisses</span>
-                        <input type="number" value={grant.amount} onChange={(e) => setGrant({ id: u.id, amount: e.target.value })} autoFocus className={inputCls + ' w-28'} aria-label="Kisses amount" />
-                        <button type="submit" disabled={rowBusy === u.id} className="signal-gradient inline-flex items-center gap-1.5 rounded-control px-4 py-2 text-xs font-extrabold text-primary-foreground shadow-glow disabled:opacity-60">{rowBusy === u.id ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <KissIcon className="size-3.5" />} Apply</button>
-                        <button type="button" onClick={() => setGrant(null)} className="rounded-control border border-line px-3 py-2 text-xs font-semibold text-foreground-muted">Cancel</button>
-                        <span className="text-[0.68rem] text-foreground-subtle">Positive adds Kisses, negative removes them (balance never goes below 0).</span>
-                      </form>
-                    </td>
-                  </tr>
-                ) : null}
-                </Fragment>
-              ))}
-            </tbody>
-          </table>
+
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <div className="panel flex h-10 min-w-[220px] flex-1 items-center gap-2 rounded-pill px-4">
+          <Search className="size-4 text-foreground-subtle" aria-hidden />
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search by name or email…" aria-label="Search users" className="min-w-0 flex-1 bg-transparent text-sm outline-none" />
+          {query ? <button type="button" onClick={() => setQuery('')} aria-label="Clear user search" className="grid size-6 place-items-center rounded-full text-foreground-subtle hover:text-foreground"><X className="size-3.5" aria-hidden /></button> : null}
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {([['all', 'All'], ['member', 'Members'], ['admin', 'Admins'], ['suspended', 'Suspended']] as const).map(([id, label]) => (
+            <button key={id} type="button" onClick={() => setFilter(id)} aria-pressed={filter === id} className={cn('chip', filter === id && 'chip-active')}>{label}</button>
+          ))}
         </div>
       </div>
+
+      {users.length === 0 ? (
+        <p className="rounded-card border border-dashed border-line-strong p-8 text-center text-sm text-foreground-subtle">{data.users.length === 0 ? 'No accounts yet.' : 'No accounts match this filter.'}</p>
+      ) : (
+        <div className="space-y-3">
+          {users.map((u) => (
+            <div key={u.id} className={cn('panel rounded-card p-4 transition-colors', u.suspended && 'border-warning/40 bg-warning/[0.04]')}>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className={cn('grid size-10 shrink-0 place-items-center rounded-full font-display text-sm font-extrabold', u.role === 'admin' ? 'bg-brass/15 text-brass' : 'bg-surface-raised text-foreground-muted')}>{u.displayName.slice(0, 1).toUpperCase() || '?'}</span>
+                  <div className="min-w-0">
+                    <p className="flex flex-wrap items-center gap-1.5 font-semibold">
+                      <span className="truncate">{u.displayName}</span>
+                      <span className={cn('rounded-pill px-2 py-0.5 text-[0.58rem] font-bold uppercase', u.role === 'admin' ? 'bg-brass/15 text-brass' : 'bg-surface-raised text-foreground-muted')}>{u.role}</span>
+                      {u.suspended ? <span className="rounded-pill bg-warning/15 px-2 py-0.5 text-[0.58rem] font-bold uppercase text-warning">Suspended</span> : null}
+                    </p>
+                    <p className="truncate text-xs text-foreground-subtle">{u.email}</p>
+                    <p className="mt-0.5 text-[0.66rem] text-foreground-subtle">Joined {formatDateTime(u.createdAt)} · last sign-in {u.lastLoginAt ? formatRelativeTime(u.lastLoginAt) : 'never'} · {u.sessions} active {u.sessions === 1 ? 'session' : 'sessions'}</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="inline-flex items-center gap-1.5 rounded-pill border border-primary/30 bg-primary/[0.08] px-3 py-1.5 text-sm font-extrabold tabular-nums"><KissIcon className="size-4" />{u.kisses ?? 0}</span>
+                  <button type="button" title="Remove 25 Kisses" disabled={rowBusy === u.id} onClick={() => void adjustKisses(u, -25)} className="grid h-8 min-w-9 place-items-center rounded-full border border-line px-2 text-xs font-extrabold text-foreground-muted transition-colors hover:border-danger/50 hover:text-danger disabled:opacity-50">−25</button>
+                  <button type="button" title="Gift 25 Kisses" disabled={rowBusy === u.id} onClick={() => void adjustKisses(u, 25)} className="grid h-8 min-w-9 place-items-center rounded-full border border-line px-2 text-xs font-extrabold text-foreground-muted transition-colors hover:border-primary/60 hover:text-primary disabled:opacity-50">+25</button>
+                </div>
+              </div>
+
+              <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-line/60 pt-3">
+                <button type="button" disabled={rowBusy === u.id} onClick={() => openEditor(u)} className={cn('inline-flex items-center gap-1 rounded-pill border px-2.5 py-1 text-[0.66rem] font-bold transition-colors disabled:opacity-50', editing === u.id ? 'border-primary/60 bg-primary/10 text-primary' : 'border-line text-foreground-muted hover:border-primary/60 hover:text-foreground')}><Pencil className="size-3" aria-hidden /> {editing === u.id ? 'Close editor' : 'Edit account'}</button>
+                <button type="button" disabled={rowBusy === u.id} onClick={() => void toggleSuspend(u)} className={cn('inline-flex items-center gap-1 rounded-pill border px-2.5 py-1 text-[0.66rem] font-bold transition-colors disabled:opacity-50', u.suspended ? 'border-success/40 text-success hover:bg-success/10' : 'border-line text-foreground-muted hover:border-warning/60 hover:text-warning')}>{u.suspended ? <><UserCheck className="size-3" aria-hidden /> Reactivate</> : <><UserX className="size-3" aria-hidden /> Suspend</>}</button>
+                <button type="button" disabled={rowBusy === u.id} onClick={() => void remove(u)} className="ml-auto inline-flex items-center gap-1 rounded-pill border border-danger/35 px-2.5 py-1 text-[0.66rem] font-bold text-danger transition-colors hover:bg-danger/10 disabled:opacity-50">{rowBusy === u.id ? <Loader2 className="size-3 animate-spin" aria-hidden /> : <Trash2 className="size-3" aria-hidden />} Delete from database</button>
+              </div>
+
+              {editing === u.id ? (
+                <form onSubmit={(e) => { e.preventDefault(); void save(u); }} className="mt-3 grid gap-3 rounded-control border border-line bg-surface-sunken/70 p-4 sm:grid-cols-2">
+                  <label className="block"><span className="text-xs font-bold text-foreground-muted">Display name</span><input value={draft.displayName} onChange={(e) => setDraft({ ...draft, displayName: e.target.value })} required maxLength={40} className={inputCls + ' mt-1 w-full'} /></label>
+                  <label className="block"><span className="text-xs font-bold text-foreground-muted">Email (sign-in)</span><input type="email" value={draft.email} onChange={(e) => setDraft({ ...draft, email: e.target.value })} required className={inputCls + ' mt-1 w-full'} /></label>
+                  <label className="block"><span className="text-xs font-bold text-foreground-muted">Role</span>
+                    <select value={draft.role} onChange={(e) => setDraft({ ...draft, role: e.target.value as 'member' | 'admin' })} className={inputCls + ' mt-1 w-full'}>
+                      <option value="member">Member</option>
+                      <option value="admin">Admin</option>
+                    </select>
+                  </label>
+                  <label className="block"><span className="text-xs font-bold text-foreground-muted">Kisses balance</span><input type="number" min={0} max={10000000} value={draft.kisses} onChange={(e) => setDraft({ ...draft, kisses: e.target.value })} className={inputCls + ' mt-1 w-full'} /></label>
+                  <label className="block sm:col-span-2"><span className="text-xs font-bold text-foreground-muted">New password <span className="font-normal text-foreground-subtle">(leave empty to keep the current one · 8+ characters)</span></span>
+                    <span className="relative mt-1 block">
+                      <input type={showPassword ? 'text' : 'password'} value={draft.password} onChange={(e) => setDraft({ ...draft, password: e.target.value })} autoComplete="new-password" placeholder="••••••••" className={inputCls + ' w-full pr-10'} />
+                      <button type="button" onClick={() => setShowPassword((v) => !v)} aria-label={showPassword ? 'Hide password' : 'Show password'} className="absolute right-2 top-1/2 grid size-7 -translate-y-1/2 place-items-center rounded-full text-foreground-subtle hover:text-foreground">{showPassword ? <EyeOff className="size-3.5" aria-hidden /> : <Eye className="size-3.5" aria-hidden />}</button>
+                    </span>
+                  </label>
+                  <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
+                    <button type="submit" disabled={rowBusy === u.id} className="signal-gradient inline-flex items-center gap-1.5 rounded-control px-5 py-2 text-xs font-extrabold text-primary-foreground shadow-glow transition-transform hover:-translate-y-0.5 disabled:opacity-60">{rowBusy === u.id ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <Save className="size-3.5" aria-hidden />} Save changes</button>
+                    <button type="button" onClick={() => setEditing(null)} className="rounded-control border border-line px-4 py-2 text-xs font-semibold text-foreground-muted hover:text-foreground">Cancel</button>
+                    <span className="text-[0.68rem] text-foreground-subtle">Changes apply immediately; a password reset changes the sign-in password right away.</span>
+                  </div>
+                </form>
+              ) : null}
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
 
 /* --------------------------------- settings -------------------------------- */
 
-function SettingsTab({ data, onRefresh, toast }: { data: AdminData; onRefresh: () => Promise<void>; toast: (k: 'ok' | 'err', t: string) => void }) {
+function SettingsTab({ data, onRefresh, toast }: { data: AdminData; onRefresh: (silent?: boolean) => Promise<void>; toast: (k: 'ok' | 'err', t: string) => void }) {
   const [form, setForm] = useState<Record<string, string>>(data.settings);
   const [busy, setBusy] = useState(false);
   const [bgBusy, setBgBusy] = useState(false);
@@ -807,13 +951,14 @@ function SettingsTab({ data, onRefresh, toast }: { data: AdminData; onRefresh: (
   const bgInput = useRef<HTMLInputElement | null>(null);
   const set = (k: string, v: string) => setForm((f) => ({ ...f, [k]: v }));
   const [maintenanceBusy, setMaintenanceBusy] = useState(false);
+  const [heroBusy, setHeroBusy] = useState(false);
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
     const r = await api('/api/admin/settings', { method: 'PUT', body: JSON.stringify(form) });
     setBusy(false);
     toast(r.ok ? 'ok' : 'err', r.ok ? 'Settings saved' : r.error || 'Failed');
-    await onRefresh();
+    await onRefresh(true);
   };
   const applyMaintenance = async (next: boolean) => {
     set('maintenance_mode', next ? '1' : '0');
@@ -824,7 +969,15 @@ function SettingsTab({ data, onRefresh, toast }: { data: AdminData; onRefresh: (
     });
     setMaintenanceBusy(false);
     toast(r.ok ? 'ok' : 'err', r.ok ? (next ? 'Maintenance mode ON — visitors now see the maintenance screen' : 'Maintenance mode OFF — the site is public again') : r.error || 'Failed');
-    await onRefresh();
+    await onRefresh(true);
+  };
+  const applyHero = async (next: boolean) => {
+    set('hero_enabled', next ? '1' : '0');
+    setHeroBusy(true);
+    const r = await api('/api/admin/settings', { method: 'PUT', body: JSON.stringify({ hero_enabled: next ? '1' : '0' }) });
+    setHeroBusy(false);
+    toast(r.ok ? 'ok' : 'err', r.ok ? (next ? 'Landing hero ON — the showcase is back at the top of the home page' : 'Landing hero OFF — the cards now start right at the top') : r.error || 'Failed');
+    await onRefresh(true);
   };
 
   const uploadBg = async (file: File) => {
@@ -839,7 +992,7 @@ function SettingsTab({ data, onRefresh, toast }: { data: AdminData; onRefresh: (
       setBgProgress(null);
       toast('ok', `${isVideo ? 'Background video' : 'Background photo'} set`);
       set('theme_bg_type', r.data.type); set('theme_bg_url', r.data.url);
-      await onRefresh();
+      await onRefresh(true);
     } finally { setBgBusy(false); setBgProgress(null); }
   };
   const clearBg = async () => {
@@ -849,21 +1002,30 @@ function SettingsTab({ data, onRefresh, toast }: { data: AdminData; onRefresh: (
     if (!r.ok) { toast('err', r.error || 'Failed'); return; }
     toast('ok', 'Background cleared');
     set('theme_bg_type', ''); set('theme_bg_url', ''); set('theme_bg_poster', '');
-    await onRefresh();
+    await onRefresh(true);
   };
 
   const bgType = form.theme_bg_type || '';
   const bgUrl = form.theme_bg_url || '';
   const maintenance = form.maintenance_mode === '1';
+  const heroOn = form.hero_enabled !== '0';
 
   return (
     <form onSubmit={save} className="space-y-6">
-      <SectionHead title="Settings" sub="The site backdrop, maintenance mode, copy and the AI companion." />
+      <SectionHead title="Settings" sub="The landing hero, maintenance mode, backdrop, copy and the AI companion." />
 
-      {/* ── Showcase deck note ───────────────────────────────────────────── */}
-      <div className="panel rounded-card p-5">
-        <h3 className="inline-flex items-center gap-2 font-display text-lg font-extrabold"><Sparkles className="size-4 text-accent" aria-hidden /> Home showcase deck</h3>
-        <p className="mt-1 text-sm text-foreground-muted">The home hero plays the kinetic photo deck — covers crash in, then tear into strips and fly away while the next lands. Images live in <code className="rounded bg-surface-sunken px-1 py-0.5">public/showcase/</code> and are listed in <code className="rounded bg-surface-sunken px-1 py-0.5">public/showcase/manifest.json</code>.</p>
+      {/* ── Landing hero toggle ──────────────────────────────────────────── */}
+      <div className={cn('rounded-card border p-5 transition-colors', heroOn ? 'border-line bg-surface' : 'border-brass/40 bg-brass/[0.04]')}>
+        <h3 className="inline-flex items-center gap-2 font-display text-lg font-extrabold"><Sparkles className="size-4 text-accent" aria-hidden /> Landing page hero</h3>
+        <p className="mt-1 text-sm text-foreground-muted">The big showcase at the top of the home page: kinetic photo deck, headline and slogan. Hide it to move the house cards straight up to the top of the page.</p>
+        <label className="mt-4 flex items-center justify-between gap-3 rounded-control border border-line bg-surface-sunken px-4 py-3">
+          <span><span className="block text-sm font-semibold">Show the hero showcase on the home page</span><span className="block text-xs text-foreground-subtle">{heroOn ? 'ON — visitors see the hero first, then the cards.' : 'OFF — visitors land straight on the cards.'} The switch applies immediately.</span></span>
+          <button type="button" role="switch" aria-checked={heroOn} disabled={heroBusy} onClick={() => void applyHero(!heroOn)} className={cn('relative h-6 w-11 shrink-0 rounded-pill transition-colors disabled:opacity-60', heroOn ? 'bg-primary' : 'bg-line-strong')}>
+            <span className={cn('absolute top-0.5 size-5 rounded-full bg-white shadow transition-transform', heroOn ? 'translate-x-[1.375rem]' : 'translate-x-0.5')} />
+            {heroBusy ? <Loader2 className="absolute inset-0 m-auto size-3 animate-spin text-white" aria-hidden /> : null}
+          </button>
+        </label>
+        <p className="mt-2 text-[0.7rem] text-foreground-subtle">Deck images live in <code className="rounded bg-surface-sunken px-1 py-0.5">public/showcase/</code> and are listed in <code className="rounded bg-surface-sunken px-1 py-0.5">public/showcase/manifest.json</code>.</p>
       </div>
 
       {/* ── Maintenance mode ─────────────────────────────────────────────── */}

@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { Sparkles } from 'lucide-react';
 
+import { GalleryLightbox } from '@/components/GalleryLightbox';
 import { getSettings } from '@/lib/db';
 import { listGallery } from '@/lib/queries';
 
@@ -25,21 +26,7 @@ export default async function GalleryPage() {
           <p className="mt-1 text-sm text-foreground-muted">Editors upload photos from the admin console — they will appear here.</p>
         </div>
       ) : (
-        <div className="mt-8 columns-2 gap-3 sm:columns-3 lg:columns-4 [&>*]:mb-3">
-          {items.map((g) => (
-            <figure key={g.id} className="break-inside-avoid overflow-hidden rounded-card border border-line bg-surface">
-              <a href={g.imageUrl} target="_blank" rel="noopener noreferrer" className="block">
-                <img src={g.imageUrl} alt={g.title || 'Gallery photo'} loading="lazy" className="w-full object-cover" />
-              </a>
-              {g.title || g.caption ? (
-                <figcaption className="p-3">
-                  {g.title ? <p className="text-sm font-semibold">{g.title}</p> : null}
-                  {g.caption ? <p className="mt-0.5 text-xs text-foreground-muted">{g.caption}</p> : null}
-                </figcaption>
-              ) : null}
-            </figure>
-          ))}
-        </div>
+        <GalleryLightbox items={items} />
       )}
     </div>
   );

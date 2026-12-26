@@ -10,6 +10,7 @@ import { Footer } from '@/components/layout/Footer';
 import { MobileBottomNav, Navbar } from '@/components/layout/Navbar';
 import { ThemeScript } from '@/components/layout/ThemeScript';
 import { Maintenance, MaintenanceBanner } from '@/components/Maintenance';
+import { ScrollManager } from '@/components/ScrollManager';
 import { verifyAdminToken } from '@/lib/admin';
 import { getSettings } from '@/lib/db';
 import { publicEnv } from '@/lib/env';
@@ -63,6 +64,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           Skip to content
         </a>
         <Navbar />
+        <ScrollManager />
         {maintenance && isAdmin ? <MaintenanceBanner /> : null}
         {maintenance && !isAdmin ? (
           <main id="main" className="min-h-[70vh] pt-16">

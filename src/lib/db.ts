@@ -187,6 +187,7 @@ CREATE TABLE IF NOT EXISTS users (
   display_name TEXT NOT NULL DEFAULT '',
   role TEXT NOT NULL DEFAULT 'member',
   kisses INTEGER NOT NULL DEFAULT 0,
+  suspended BOOLEAN NOT NULL DEFAULT FALSE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -284,6 +285,8 @@ const DEFAULT_SETTINGS: Record<string, string> = {
   live_affiliate_url: '',
   // Velvet Kisses (in-app currency used to unlock locked posts)
   welcome_kisses: '25',
+  // Homepage showcase hero (set to '0' to hide it and move the cards up)
+  hero_enabled: '1',
   site_notice: '',
   gallery_heading: 'The Gallery',
   gallery_subheading: 'Hand-picked photo sets, uploaded by the Velvet editors.',
@@ -319,6 +322,7 @@ export async function ensureSchema(): Promise<void> {
         `ALTER TABLE posts ADD COLUMN IF NOT EXISTS locked BOOLEAN NOT NULL DEFAULT FALSE`,
         `ALTER TABLE posts ADD COLUMN IF NOT EXISTS price INTEGER NOT NULL DEFAULT 0`,
         `ALTER TABLE users ADD COLUMN IF NOT EXISTS kisses INTEGER NOT NULL DEFAULT 0`,
+        `ALTER TABLE users ADD COLUMN IF NOT EXISTS suspended BOOLEAN NOT NULL DEFAULT FALSE`,
         // Unit tracking per Browserless key.
         `ALTER TABLE scraper_keys ADD COLUMN IF NOT EXISTS units_limit INTEGER NOT NULL DEFAULT 1000`,
         `ALTER TABLE scraper_keys ADD COLUMN IF NOT EXISTS units_used INTEGER NOT NULL DEFAULT 0`,

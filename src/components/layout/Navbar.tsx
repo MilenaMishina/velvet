@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Heart, LayoutGrid, LogIn, LogOut, Radio, Search, Shuffle, Sparkles, TrendingUp, User } from 'lucide-react';
 
 import { KissIcon } from '@/components/KissIcon';
@@ -23,6 +23,7 @@ export function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
   const [q, setQ] = useState('');
+  const searchRef = useRef<HTMLInputElement | null>(null);
   const [me, setMe] = useState<Me | null>(null);
   const [kisses, setKisses] = useState(0);
   const [ready, setReady] = useState(false);
@@ -44,6 +45,22 @@ export function Navbar() {
     return () => { alive = false; window.removeEventListener('velvet:wallet', onWallet); };
   }, [pathname]);
 
+  // Press "/" anywhere (outside a field) to jump into search. Esc leaves the field.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && document.activeElement === searchRef.current) { searchRef.current?.blur(); return; }
+      if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      const tag = t?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || t?.isContentEditable) return;
+      e.preventDefault();
+      searchRef.current?.focus();
+      searchRef.current?.select();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
   const isActive = (href: string) => (href === '/' ? pathname === '/' : pathname === href || pathname.startsWith(href + '/'));
 
   const submit = (e: React.FormEvent) => {
@@ -58,6 +75,9 @@ export function Navbar() {
     setKisses(0);
     router.refresh();
   };
+
+  // The operator console has its own distinct header — the visitor navbar stays out of /admin.
+  if (pathname.startsWith('/admin')) return null;
 
   return (
     <header className="nav-surface fixed inset-x-0 top-0 z-50 h-16 border-b border-line">
@@ -81,11 +101,12 @@ export function Navbar() {
         <form onSubmit={submit} className="mx-auto flex min-w-0 max-w-md flex-1 justify-center" role="search">
           <label className="panel flex h-10 w-full items-center gap-2 rounded-pill px-4 focus-within:border-primary/60">
             <Search className="size-4 shrink-0 text-foreground-subtle" aria-hidden />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search titles, models, tags…" aria-label="Search" className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-foreground-subtle" />
+            <input ref={searchRef} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search titles, models, tags…" aria-label="Search" className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-foreground-subtle" />
+            <kbd className="hidden shrink-0 rounded border border-line px-1.5 py-0.5 text-[0.6rem] font-bold text-foreground-subtle md:inline">/</kbd>
           </label>
         </form>
 
-        <Link href="/random" prefetch={false} aria-label="Random" title="Take me somewhere random" className="hidden size-9 shrink-0 place-items-center rounded-full text-foreground-muted transition-colors hover:bg-surface-raised hover:text-primary sm:grid">
+        <Link href="/random" prefetch={false} aria-label="Random post" title="Take me to a random post from any house" className="hidden size-9 shrink-0 place-items-center rounded-full text-foreground-muted transition-all duration-300 hover:rotate-12 hover:scale-110 hover:bg-surface-raised hover:text-primary sm:grid">
           <Shuffle className="size-4" aria-hidden />
         </Link>
         <ThemeSwitcher className="hidden sm:grid" />
@@ -127,6 +148,7 @@ export function Navbar() {
 
 export function MobileBottomNav() {
   const pathname = usePathname();
+  if (pathname.startsWith('/admin')) return null;
   const items = [
     { label: 'Sites', href: '/', icon: LayoutGrid },
     { label: 'Trending', href: '/trending', icon: TrendingUp },

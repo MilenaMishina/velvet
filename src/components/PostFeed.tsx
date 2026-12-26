@@ -23,6 +23,24 @@ export function PostFeed({ initial, query, empty }: PostFeedProps) {
   const sentinel = useRef<HTMLDivElement | null>(null);
   const key = JSON.stringify(query);
 
+  // Restore pages loaded with "Load more" when the visitor comes back to this list
+  // (browser Back / in-page Back). Kept per tab for 10 minutes.
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem('velvet:feed:' + key);
+      if (!raw) return;
+      const saved = JSON.parse(raw) as { items?: PostCardType[]; page?: number; hasMore?: boolean; at?: number };
+      const fresh = Date.now() - Number(saved?.at || 0) < 10 * 60 * 1000;
+      if (fresh && Array.isArray(saved.items) && Number(saved.page) > 1 && saved.items.length > initial.items.length) {
+        setItems(saved.items);
+        setPage(Number(saved.page));
+        setHasMore(Boolean(saved.hasMore));
+      }
+    } catch { /* storage blocked */ }
+    // Only on mount — query changes are handled by the reset effect below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Reset when the query (site/sort/search) changes.
   const firstKey = useRef(key);
   useEffect(() => {
@@ -34,6 +52,14 @@ export function PostFeed({ initial, query, empty }: PostFeedProps) {
       setError(null);
     }
   }, [key, initial]);
+
+  // Remember extra pages while the visitor scrolls this list.
+  useEffect(() => {
+    if (page <= 1) return;
+    try {
+      sessionStorage.setItem('velvet:feed:' + key, JSON.stringify({ items: items.slice(0, 90), page, hasMore, at: Date.now() }));
+    } catch { /* storage blocked */ }
+  }, [items, page, hasMore, key]);
 
   const loadMore = useCallback(async () => {
     if (loading || !hasMore) return;

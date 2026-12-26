@@ -7,12 +7,14 @@ import {
   AUTH_NOT_CONFIGURED,
   countAuthUsers,
   createAuthUser,
-  deleteAuthUser,
   getAuthUser,
   hasAnyAuthUser,
   isAuthConfigured,
   listAuthUsers,
+  setAuthUserPassword,
+  setAuthUserProfile,
   setAuthUserRole,
+  setAuthUserSuspended,
   signInWithPassword,
   type AuthResult,
   type AuthUser,
@@ -47,6 +49,7 @@ function snapshot(session: { user_id: string; email: string; display_name: strin
     email: session.email,
     displayName: session.display_name,
     role: session.role === 'admin' ? 'admin' : 'member',
+    suspended: false,
     createdAt: session.created_at,
   };
 }
@@ -93,8 +96,8 @@ export async function getCurrentUser(): Promise<AuthUser | null> {
 
     const fresh = await getAuthUser(session.user_id);
     if (!fresh.ok) return snapshot(session);
-    if (!fresh.data) {
-      await query(`DELETE FROM sessions WHERE token = $1`, [token]);
+    if (!fresh.data || fresh.data.suspended) {
+      await query(`DELETE FROM sessions WHERE user_id = $1`, [session.user_id]).catch(() => {});
       return null;
     }
     await query(
@@ -156,7 +159,7 @@ export async function authenticate(email: string, password: string): Promise<Aut
   const result = await signInWithPassword(normalizeEmail(email), password);
   return result.ok
     ? { ok: true, user: result.data }
-    : { ok: false, error: result.error, status: upstreamStatus(result.status, 401) };
+    : { ok: false, error: result.error, status: result.status === 403 ? 403 : upstreamStatus(result.status, 401) };
 }
 
 export interface AdminUserRow extends AuthUser {
@@ -205,20 +208,62 @@ export async function changeUserRole(id: string, role: 'member' | 'admin'): Prom
 }
 
 export async function removeUser(id: string): Promise<AuthResult<true>> {
-  const result = await deleteAuthUser(id);
-  if (!result.ok) return result;
   try {
     await ensureSchema();
-    await tx(async (c) => {
-      await c.query(`DELETE FROM sessions WHERE user_id = $1`, [id]);
-      await c.query(`DELETE FROM likes WHERE user_id = $1`, [id]);
-      const r = await c.query<{ post_id: string }>(`SELECT post_id FROM likes WHERE user_id = $1`, [id]);
-      for (const row of r.rows) {
+    const result = await tx<AuthResult<true>>(async (c) => {
+      const exists = await c.query<{ id: string }>(`SELECT id FROM users WHERE id = $1 FOR UPDATE`, [id]);
+      if (!exists.rows[0]) return { ok: false, status: 404, error: 'User not found.' };
+      // Likes are stored on posts too — decrement the counters before the rows go away.
+      const liked = await c.query<{ post_id: string }>(`SELECT post_id FROM likes WHERE user_id = $1`, [id]);
+      for (const row of liked.rows) {
         await c.query(`UPDATE posts SET likes = GREATEST(likes - 1, 0) WHERE id = $1`, [row.post_id]);
       }
+      await c.query(`DELETE FROM likes WHERE user_id = $1`, [id]);
+      await c.query(`DELETE FROM post_unlocks WHERE user_id = $1`, [id]);
+      await c.query(`DELETE FROM kiss_ledger WHERE user_id = $1`, [id]);
+      await c.query(`DELETE FROM sessions WHERE user_id = $1`, [id]);
+      await c.query(`DELETE FROM users WHERE id = $1`, [id]);
+      return { ok: true, data: true };
     });
-  } catch { /* ignore */ }
-  return result;
+    return result;
+  } catch (error) {
+    console.warn('[auth] removeUser failed:', error instanceof Error ? error.message : error);
+    return { ok: false, status: 500, error: 'The account service had a problem. Try again shortly.' };
+  }
+}
+
+export async function updateUserProfile(id: string, input: { displayName?: string; email?: string }): Promise<AuthResult<AuthUser>> {
+  if (typeof input.displayName === 'string' && !input.displayName.trim()) {
+    return { ok: false, status: 400, error: 'Display name cannot be empty.' };
+  }
+  let email: string | undefined;
+  if (typeof input.email === 'string') {
+    email = normalizeEmail(input.email);
+    if (!isValidEmail(email)) return { ok: false, status: 400, error: 'Enter a valid email address.' };
+  }
+  const res = await setAuthUserProfile(id, { displayName: input.displayName, email });
+  if (res.ok) {
+    try {
+      await ensureSchema();
+      await query(`UPDATE sessions SET email = $1, display_name = $2, synced_at = NOW() WHERE user_id = $3`, [res.data.email, res.data.displayName, id]);
+    } catch { /* snapshot refresh is cosmetic */ }
+  }
+  return res;
+}
+
+export async function updateUserPassword(id: string, password: string): Promise<AuthResult<true>> {
+  if (typeof password !== 'string' || password.length < MIN_PASSWORD_LENGTH) {
+    return { ok: false, status: 400, error: `Use at least ${MIN_PASSWORD_LENGTH} characters for the new password.` };
+  }
+  return setAuthUserPassword(id, password);
+}
+
+export async function updateUserSuspended(id: string, suspended: boolean): Promise<AuthResult<AuthUser>> {
+  const res = await setAuthUserSuspended(id, suspended);
+  if (res.ok && suspended) {
+    try { await ensureSchema(); await query(`DELETE FROM sessions WHERE user_id = $1`, [id]); } catch { /* sessions expire anyway */ }
+  }
+  return res;
 }
 
 export function isSameOriginRequest(request: Request): boolean {

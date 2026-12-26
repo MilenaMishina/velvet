@@ -17,6 +17,7 @@ export interface AuthUser {
   email: string;
   displayName: string;
   role: 'member' | 'admin';
+  suspended: boolean;
   createdAt: string;
 }
 
@@ -34,6 +35,7 @@ interface UserRow {
   password_hash: string;
   display_name: string;
   role: string;
+  suspended?: boolean;
   created_at: string;
 }
 
@@ -43,6 +45,7 @@ function rowToUser(row: UserRow): AuthUser {
     email: row.email,
     displayName: row.display_name || row.email.split('@')[0] || 'Member',
     role: row.role === 'admin' ? 'admin' : 'member',
+    suspended: Boolean(row.suspended),
     createdAt: String(row.created_at),
   };
 }
@@ -83,10 +86,11 @@ export async function signInWithPassword(email: string, password: string): Promi
   try {
     await ensureSchema();
     const row = await one<UserRow>(
-      `SELECT id, email, password_hash, display_name, role, created_at::text AS created_at FROM users WHERE lower(email) = lower($1)`,
+      `SELECT id, email, password_hash, display_name, role, suspended, created_at::text AS created_at FROM users WHERE lower(email) = lower($1)`,
       [email],
     );
     if (!row) return { ok: false, status: 401, error: 'Email or password is incorrect.' };
+    if (row.suspended) return { ok: false, status: 403, error: 'This account is suspended. Contact the site admin.' };
     const verified = await verifyPassword(password, row.password_hash);
     if (!verified.ok) return { ok: false, status: 401, error: 'Email or password is incorrect.' };
     if (verified.upgraded) {
@@ -115,7 +119,7 @@ export async function createAuthUser(input: {
     const row = await one<UserRow>(
       `INSERT INTO users (id, email, password_hash, display_name, role, kisses)
        VALUES ($1, $2, $3, $4, $5, $6)
-       RETURNING id, email, password_hash, display_name, role, created_at::text AS created_at`,
+       RETURNING id, email, password_hash, display_name, role, suspended, created_at::text AS created_at`,
       [randomUUID(), email, hashPassword(input.password), displayName, input.role, welcome],
     );
     if (!row) return { ok: false, status: 500, error: 'That account could not be created.' };
@@ -139,7 +143,7 @@ export async function getAuthUser(id: string): Promise<AuthResult<AuthUser | nul
   try {
     await ensureSchema();
     const row = await one<UserRow>(
-      `SELECT id, email, password_hash, display_name, role, created_at::text AS created_at FROM users WHERE id = $1`,
+      `SELECT id, email, password_hash, display_name, role, suspended, created_at::text AS created_at FROM users WHERE id = $1`,
       [id],
     );
     return { ok: true, data: row ? rowToUser(row) : null };
@@ -155,7 +159,7 @@ export async function listAuthUsers(limit = 200): Promise<AuthResult<AuthUser[]>
     await ensureSchema();
     const target = Math.max(1, Math.min(1000, limit));
     const res = await query<UserRow>(
-      `SELECT id, email, password_hash, display_name, role, created_at::text AS created_at
+      `SELECT id, email, password_hash, display_name, role, suspended, created_at::text AS created_at
        FROM users ORDER BY created_at DESC LIMIT $1`,
       [target],
     );
@@ -196,7 +200,7 @@ export async function setAuthUserRole(id: string, role: 'member' | 'admin'): Pro
     await ensureSchema();
     const row = await one<UserRow>(
       `UPDATE users SET role = $1, updated_at = NOW() WHERE id = $2
-       RETURNING id, email, password_hash, display_name, role, created_at::text AS created_at`,
+       RETURNING id, email, password_hash, display_name, role, suspended, created_at::text AS created_at`,
       [role, id],
     );
     if (!row) return { ok: false, status: 404, error: 'User not found.' };
@@ -223,10 +227,57 @@ export async function setAuthUserPassword(id: string, password: string): Promise
   if (!isAuthConfigured()) return { ok: false, status: 0, error: AUTH_NOT_CONFIGURED };
   try {
     await ensureSchema();
-    await query(`UPDATE users SET password_hash = $1, updated_at = NOW() WHERE id = $2`, [hashPassword(password), id]);
+    const row = await one<{ id: string }>(
+      `UPDATE users SET password_hash = $1, updated_at = NOW() WHERE id = $2 RETURNING id`,
+      [hashPassword(password), id],
+    );
+    if (!row) return { ok: false, status: 404, error: 'User not found.' };
     return { ok: true, data: true };
   } catch (error) {
     console.warn('[accounts] password update failed:', error instanceof Error ? error.message : error);
+    return { ok: false, status: 500, error: 'The account service had a problem. Try again shortly.' };
+  }
+}
+
+export async function setAuthUserProfile(id: string, input: { displayName?: string; email?: string }): Promise<AuthResult<AuthUser>> {
+  if (!isAuthConfigured()) return { ok: false, status: 0, error: AUTH_NOT_CONFIGURED };
+  try {
+    await ensureSchema();
+    const sets: string[] = [];
+    const values: unknown[] = [];
+    const add = (v: unknown) => { values.push(v); return `$${values.length}`; };
+    if (typeof input.displayName === 'string') sets.push(`display_name = ${add(input.displayName.trim().slice(0, 40))}`);
+    if (typeof input.email === 'string') sets.push(`email = ${add(input.email.trim().toLowerCase())}`);
+    if (!sets.length) return { ok: false, status: 400, error: 'Nothing to update.' };
+    const idParam = add(id);
+    const row = await one<UserRow>(
+      `UPDATE users SET ${sets.join(', ')}, updated_at = NOW() WHERE id = ${idParam}
+       RETURNING id, email, password_hash, display_name, role, suspended, created_at::text AS created_at`,
+      values,
+    );
+    if (!row) return { ok: false, status: 404, error: 'User not found.' };
+    return { ok: true, data: rowToUser(row) };
+  } catch (error) {
+    const code = (error as { code?: string } | null)?.code;
+    if (code === '23505') return { ok: false, status: 409, error: 'That email is already registered.' };
+    console.warn('[accounts] profile update failed:', error instanceof Error ? error.message : error);
+    return { ok: false, status: 500, error: 'The account service had a problem. Try again shortly.' };
+  }
+}
+
+export async function setAuthUserSuspended(id: string, suspended: boolean): Promise<AuthResult<AuthUser>> {
+  if (!isAuthConfigured()) return { ok: false, status: 0, error: AUTH_NOT_CONFIGURED };
+  try {
+    await ensureSchema();
+    const row = await one<UserRow>(
+      `UPDATE users SET suspended = $1, updated_at = NOW() WHERE id = $2
+       RETURNING id, email, password_hash, display_name, role, suspended, created_at::text AS created_at`,
+      [Boolean(suspended), id],
+    );
+    if (!row) return { ok: false, status: 404, error: 'User not found.' };
+    return { ok: true, data: rowToUser(row) };
+  } catch (error) {
+    console.warn('[accounts] suspend update failed:', error instanceof Error ? error.message : error);
     return { ok: false, status: 500, error: 'The account service had a problem. Try again shortly.' };
   }
 }

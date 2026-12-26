@@ -1,13 +1,15 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ArrowUpRight, Calendar, Film, Images, Layers } from 'lucide-react';
+import { ArrowUpRight, Calendar, Film, Images, Layers, Shuffle } from 'lucide-react';
 
+import { BackButton } from '@/components/BackButton';
 import { KissIcon } from '@/components/KissIcon';
 import { LikeButton } from '@/components/LikeButton';
 import { Paywall } from '@/components/Paywall';
 import { PhotoGallery } from '@/components/PhotoGallery';
 import { PostCard } from '@/components/PostCard';
+import { WatchMemory } from '@/components/RecentlyViewed';
 import { WatchPlayer } from '@/components/WatchPlayer';
 import { isAdminRequest } from '@/lib/admin';
 import { getCurrentUser } from '@/lib/auth';
@@ -44,6 +46,10 @@ export default async function WatchPage({ params, searchParams }: { params: { id
 
   return (
     <div className="mx-auto max-w-[1720px] px-4 py-6 sm:px-6 lg:px-8">
+      <WatchMemory post={{ id: post.id, title: post.title, cover, siteName: post.siteName, accent: post.siteAccent, aspect: post.aspectRatio }} />
+      <div className="mb-3">
+        <BackButton label={`Back to ${post.siteName}`} fallbackHref={`/s/${post.siteId}`} />
+      </div>
       <nav aria-label="Breadcrumb" className="mb-4 flex flex-wrap items-center gap-1.5 text-xs font-semibold text-foreground-subtle">
         <Link href="/" className="hover:text-foreground">Houses</Link>
         <span aria-hidden>/</span>
@@ -129,6 +135,9 @@ export default async function WatchPage({ params, searchParams }: { params: { id
             </dl>
             <Link href={`/s/${post.siteId}`} className="mt-4 flex items-center justify-center gap-1.5 rounded-control border border-line py-2 text-xs font-bold text-foreground-muted transition-colors hover:border-primary/60 hover:text-primary">
               <Layers className="size-3.5" aria-hidden /> More from {post.siteName}
+            </Link>
+            <Link href="/random" prefetch={false} className="mt-2 flex items-center justify-center gap-1.5 rounded-control border border-line py-2 text-xs font-bold text-foreground-muted transition-colors hover:border-primary/60 hover:text-primary">
+              <Shuffle className="size-3.5" aria-hidden /> Surprise me
             </Link>
           </div>
 

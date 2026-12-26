@@ -5,8 +5,10 @@ import { ArrowUpRight, Flame, Radio, Sparkles, TrendingUp } from 'lucide-react';
 import { HeroFX } from '@/components/HeroFX';
 import { PostCard } from '@/components/PostCard';
 import { PostFeed } from '@/components/PostFeed';
+import { RecentlyViewed } from '@/components/RecentlyViewed';
 import { Reveal } from '@/components/Reveal';
 import { SiteCard } from '@/components/SiteCard';
+import { getSettings } from '@/lib/db';
 import { formatCompactNumber } from '@/lib/format';
 import { getHomeData, listGallery } from '@/lib/queries';
 
@@ -18,7 +20,8 @@ export const metadata: Metadata = {
 export const dynamic = 'force-dynamic';
 
 export default async function HomePage() {
-  const [data, galleryAll] = await Promise.all([getHomeData(), listGallery(true)]);
+  const [data, galleryAll, settings] = await Promise.all([getHomeData(), listGallery(true), getSettings()]);
+  const showHero = settings.hero_enabled !== '0';
   const gallery = galleryAll.slice(0, 4);
   const trending = data.trending.slice(0, 10);
   const houses = data.sites.filter((s) => s.enabled);
@@ -26,14 +29,19 @@ export default async function HomePage() {
 
   return (
     <div>
-      {/* ── Hero stage: aurora shader + kinetic photo showcase deck ────────── */}
-      <HeroFX
-        stats={data.stats}
-        houses={houses.map((h) => ({ id: h.id, name: h.name, accent: h.accent, accent2: h.accent2 }))}
-        featured={featured}
-      />
+      {/* ── Hero stage: aurora shader + kinetic photo showcase deck (admin can hide it) ── */}
+      {showHero ? (
+        <HeroFX
+          stats={data.stats}
+          houses={houses.map((h) => ({ id: h.id, name: h.name, accent: h.accent, accent2: h.accent2 }))}
+          featured={featured}
+        />
+      ) : null}
 
-      <div className="mx-auto max-w-[1720px] px-4 sm:px-6 lg:px-8">
+      <div className={`mx-auto max-w-[1720px] px-4 sm:px-6 lg:px-8 ${showHero ? '' : 'pt-8'}`}>
+        {/* ── Pick up where you left off ─────────────────────────────────────── */}
+        <RecentlyViewed />
+
         {/* ── Houses ──────────────────────────────────────────────────────────── */}
         <section id="houses" aria-labelledby="houses-heading" className="scroll-mt-24 space-y-4">
           <Reveal className="flex items-end justify-between gap-4">

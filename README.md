@@ -55,6 +55,12 @@ Only `NEXT_PUBLIC_*` values reach the browser. Everything else is server-only.
 
 Pages: `/` (home), `/s/[siteId]` (house), `/watch/[id]`, `/category/[slug]`, `/search`, `/trending`, `/gallery`, `/live`, `/likes`, `/wallet` (Velvet Kisses wallet), `/maintenance` (operator preview), `/login`, `/signup`, `/admin`, legal pages (`/about`, `/contact`, `/privacy`, `/terms`, `/dmca`, `/2257`), `/random`.
 
+- **House, category and search pages are paginated** — 24 posts per page with numbered links (`/s/desibabe?page=2`), plus house-switcher chips and a site-scoped Random button on house pages. Out-of-range pages clamp to the last page.
+- **Random** — `/random` always answers `302` with `Cache-Control: no-store` to a random published post (from every house, or one house with `?site=<id>`).
+- **Scroll memory** — `ScrollManager` saves the scroll offset per URL in `sessionStorage`: browser Back, the watch page's Back button and reload return to the same spot. The home feed caches its loaded pages for 10 minutes (`PostFeed`), so Back restores the same cards too.
+- **Home extras** — a "Pick up where you left off" recently-viewed rail (`localStorage`) and the `/` keyboard shortcut to focus search (Esc blurs). The gallery has a keyboard lightbox.
+- **Admin console chrome** — `/admin` has its own top bar and hides the visitor navbar, mobile bottom nav and companion chat.
+
 API routes:
 
 | Route | Purpose |
@@ -64,6 +70,7 @@ API routes:
 | `/api/auth/login`, `/api/auth/signup`, `/api/auth/logout`, `/api/auth/me` | Member accounts. |
 | `/api/likes`, `/api/views` | Likes and view counting. |
 | `GET /api/posts` | Post listing (locked posts never include media URLs). |
+| `GET /api/live/rooms` | Live directory feed: `limit` (1–100), `offset`, `country` (ISO-2), `gender=female|all|couple`, `tag` (e.g. `girls/milf`), `sort=popular|viewed|followed`. |
 | `POST /api/unlock` | Spend Velvet Kisses to unlock a locked post for the signed-in member. |
 | `POST /api/chat` | AI companion (uses providers in `ai_providers`). |
 | `GET /api/cron/scrape?secret=…` | External scrape trigger. |
@@ -134,15 +141,17 @@ Velvet Kisses are the in-app currency. The icon is `src/components/KissIcon.tsx`
 - **Signup bonus:** setting `welcome_kisses` (default `25`) is granted on signup with ledger reason "Welcome bonus".
 - **Locking a post:** `/admin → Posts → Lock` sets `locked = true` and `price` (Kisses, 1–100000). Locked posts show a blurred cover and never send media URLs to visitors; the watch page shows the paywall (`Paywall.tsx`).
 - **Unlocking:** a signed-in member pays the price once (`POST /api/unlock`). `post_unlocks` keeps it unlocked for that account permanently. Members see locked posts in `/wallet` under "Your unlocked posts".
-- **Gifting:** `/admin → Users → Kisses` adds or deducts Kisses (recorded in the ledger).
+- **Gifting:** `/admin → Users` shows each member's balance and has quick −25 / +25 buttons plus an editable `Kisses balance` field (recorded in the ledger).
+- **Admin users console (`/admin → Users`):** search and filter accounts; edit display name, email (sign-in), role, Kisses balance and password; suspend or reactivate a member (suspended accounts are signed out everywhere and get HTTP 403 at sign-in); delete an account from the database (sessions, Kisses ledger, unlocks and likes are removed too).
 - **Admin bypass:** an admin session cookie or an admin-role account sees all locked content without paying.
 - **Deleting a post:** `/admin → Posts → delete` removes the post and its unlocks/likes/views.
 
 ## 10. Live rooms (Stripchat)
 
-The `/live` page shows live Stripchat rooms with an HLS player (`hls.js`, muted by default).
+The `/live` page is a Stripchat-style directory: nothing plays until a visitor chooses a room, and the theatre overlay (HLS via `hls.js`, muted by default, with a slim control bar and "Open on Stripchat") mounts only after a card is clicked. Esc or the close button stops playback and returns to the grid.
 
-- **Data source:** `https://go.rmhfrtnd.com/api/models?limit=N` (Stripchat public Models API). No key is needed, so the page works out of the box (`src/lib/live.ts`).
+- **Directory controls:** room type (All / Girls / Couples & groups), search, sort (Popular now / Most viewed / Most followed), 12 category tags, quick country chips + full country list, HD-only, New, refresh, and Load more with automatic load on scroll. Server component `src/components/live/LiveDirectory.tsx`, shared lists in `src/lib/live-shared.ts`, feed endpoint `GET /api/live/rooms`.
+- **Data source:** `https://go.rmhfrtnd.com/api/models?limit=N` (Stripchat public Models API). No key is needed, so the page works out of the box (`src/lib/live.ts`). `getLiveRooms()` maps `country`, `gender`, `tag`, `sort` and `offset` onto the API; `couple` mode filters non-female rooms server-side after an over-fetch because the upstream API only filters `gender=female` reliably.
 - **Free API key / token:** create a free affiliate account at **https://stripcash.com/sign-up** (Stripcash is Stripchat's official affiliate program), then open the dashboard → API / ad creatives and copy the API bearer token. Put it in `STRIPCASH_API_TOKEN` on Altare (Deployments → Settings → Variables). Optionally set `live_affiliate_url` in `/admin → Settings → Live` for the "Open on Stripchat" button.
 - **Alternative:** a free CrakRevenue account with the Stripchat offer also provides an API token (Promo Tools → API).
 - **Note:** `stripchat.com/studio/api` is a Studio/transmitter API key and cannot list models; it is not what this page uses.
@@ -150,3 +159,5 @@ The `/live` page shows live Stripchat rooms with an HLS player (`hls.js`, muted 
 ## 11. Maintenance mode
 
 `/admin → Settings → Maintenance` saves immediately when the toggle changes. While it is on, visitors see the maintenance screen on every public page; admins still see the site with a banner and a "Preview screen" link to `/maintenance`.
+
+`/admin → Settings → Landing page hero` saves the `hero_enabled` setting (`'1'` / `'0'`) immediately. When it is off, the home hero showcase is skipped and the cards start at the top of the page.

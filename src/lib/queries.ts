@@ -417,9 +417,12 @@ export async function adminStats(): Promise<AdminStats> {
       FROM posts WHERE status = 'published'`),
     one<{ n: number }>(`SELECT COUNT(*)::int AS n FROM gallery_items`),
   ]);
-  const s = await one<{ n: number }>(`SELECT COUNT(*)::int AS n FROM sites`);
+  const [s, u] = await Promise.all([
+    one<{ n: number }>(`SELECT COUNT(*)::int AS n FROM sites`),
+    one<{ n: number; suspended: number }>(`SELECT COUNT(*)::int AS n, COUNT(*) FILTER (WHERE suspended)::int AS suspended FROM users`).catch(() => null),
+  ]);
   return {
     posts: p?.posts ?? 0, videos: p?.videos ?? 0, views: p?.views ?? 0, likes: p?.likes ?? 0,
-    today: p?.today ?? 0, scraped24h: p?.scraped24h ?? 0, gallery: g?.n ?? 0, sites: s?.n ?? 0, users: 0,
+    today: p?.today ?? 0, scraped24h: p?.scraped24h ?? 0, gallery: g?.n ?? 0, sites: s?.n ?? 0, users: u?.n ?? 0,
   };
 }

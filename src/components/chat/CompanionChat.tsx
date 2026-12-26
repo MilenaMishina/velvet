@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { usePathname } from 'next/navigation';
 import { Heart, Loader2, MessageCircle, Send, Sparkles, X } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
@@ -56,6 +57,7 @@ function localReply(text: string): string {
 }
 
 export function CompanionChat({ enabled, name, persona, greeting }: CompanionChatProps) {
+  const pathname = usePathname() || '/';
   const [open, setOpen] = useState(false);
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [input, setInput] = useState('');
@@ -131,7 +133,7 @@ export function CompanionChat({ enabled, name, persona, greeting }: CompanionCha
     }
   }, [busy, input, msgs]);
 
-  if (!enabled) return null;
+  if (!enabled || pathname.startsWith('/admin')) return null;
 
   const suggestions = ['What should I watch tonight?', 'Show me trending', 'Any new DesiHub drops?'];
 

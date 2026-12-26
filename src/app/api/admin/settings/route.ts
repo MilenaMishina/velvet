@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic';
 const ALLOWED = new Set([
   'auto_scrape_enabled', 'scrape_interval_hours', 'scrape_pages_per_site', 'scrape_batch_size',
   'live_enabled', 'live_heading', 'live_message', 'live_affiliate_url', 'site_notice', 'gallery_heading', 'gallery_subheading',
-  'maintenance_mode', 'maintenance_message', 'welcome_kisses',
+  'maintenance_mode', 'maintenance_message', 'welcome_kisses', 'hero_enabled',
   'theme_bg_type', 'theme_bg_url', 'theme_bg_poster', 'theme_bg_shader', 'theme_bg_dim',
   'chat_enabled', 'chat_name', 'chat_persona', 'chat_greeting', 'chat_system_prompt',
 ]);
