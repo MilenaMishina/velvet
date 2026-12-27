@@ -38,6 +38,7 @@ export function Footer() {
             <li><Link href="/trending" className="hover:text-foreground">Trending today</Link></li>
             <li><Link href="/gallery" className="hover:text-foreground">Gallery</Link></li>
             <li><Link href="/live" className="hover:text-foreground">Live</Link></li>
+            <li><Link href="/arena" className="hover:text-foreground">Arena</Link></li>
             <li><Link href="/wallet" className="hover:text-foreground">Kisses wallet</Link></li>
             <li><Link href="/search" className="hover:text-foreground">Search</Link></li>
           </ul>

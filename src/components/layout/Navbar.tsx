@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import { Heart, LayoutGrid, LogIn, LogOut, Radio, Search, Shuffle, Sparkles, TrendingUp, User } from 'lucide-react';
+import { Heart, LayoutGrid, LogIn, LogOut, Radio, Search, Shuffle, Sparkles, Swords, TrendingUp, User } from 'lucide-react';
 
 import { KissIcon } from '@/components/KissIcon';
 import { ThemeSwitcher } from '@/components/layout/ThemeSwitcher';
@@ -17,6 +17,7 @@ const NAV = [
   { label: 'Trending', href: '/trending', icon: TrendingUp },
   { label: 'Gallery', href: '/gallery', icon: Sparkles },
   { label: 'Live', href: '/live', icon: Radio },
+  { label: 'Arena', href: '/arena', icon: Swords },
 ] as const;
 
 export function Navbar() {
@@ -154,9 +155,10 @@ export function MobileBottomNav() {
     { label: 'Trending', href: '/trending', icon: TrendingUp },
     { label: 'Gallery', href: '/gallery', icon: Sparkles },
     { label: 'Live', href: '/live', icon: Radio },
+    { label: 'Arena', href: '/arena', icon: Swords },
   ];
   return (
-    <nav aria-label="Mobile" className="nav-surface fixed inset-x-0 bottom-0 z-50 grid grid-cols-4 border-t border-line md:hidden">
+    <nav aria-label="Mobile" className="nav-surface fixed inset-x-0 bottom-0 z-50 grid grid-cols-5 border-t border-line md:hidden">
       {items.map((it) => {
         const Icon = it.icon;
         const active = it.href === '/' ? pathname === '/' : pathname.startsWith(it.href);

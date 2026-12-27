@@ -271,6 +271,49 @@ CREATE TABLE IF NOT EXISTS ai_providers (
   last_error TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Velvet Arena: live matchmaking queue, Jiggle Duel matches and the all-time table.
+CREATE TABLE IF NOT EXISTS arena_queue (
+  user_id TEXT PRIMARY KEY,
+  display_name TEXT NOT NULL DEFAULT '',
+  joined_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  last_seen TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE TABLE IF NOT EXISTS arena_matches (
+  id TEXT PRIMARY KEY,
+  mode TEXT NOT NULL DEFAULT 'bot',
+  status TEXT NOT NULL DEFAULT 'live',
+  p1_user_id TEXT,
+  p1_name TEXT NOT NULL DEFAULT 'Player',
+  p1_token TEXT NOT NULL UNIQUE,
+  p1_score INTEGER NOT NULL DEFAULT 0,
+  p2_user_id TEXT,
+  p2_name TEXT NOT NULL DEFAULT 'Opponent',
+  p2_token TEXT NOT NULL UNIQUE,
+  p2_score INTEGER NOT NULL DEFAULT 0,
+  bot_rate REAL NOT NULL DEFAULT 0,
+  bot_seed INTEGER NOT NULL DEFAULT 1,
+  duration_ms INTEGER NOT NULL DEFAULT 30000,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  starts_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  ends_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  finished_at TIMESTAMPTZ,
+  winner INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_arena_matches_created ON arena_matches (created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_arena_matches_p1 ON arena_matches (p1_user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_arena_matches_p2 ON arena_matches (p2_user_id, created_at DESC);
+CREATE TABLE IF NOT EXISTS arena_players (
+  user_id TEXT PRIMARY KEY,
+  display_name TEXT NOT NULL DEFAULT '',
+  wins INTEGER NOT NULL DEFAULT 0,
+  losses INTEGER NOT NULL DEFAULT 0,
+  draws INTEGER NOT NULL DEFAULT 0,
+  matches INTEGER NOT NULL DEFAULT 0,
+  best_score INTEGER NOT NULL DEFAULT 0,
+  streak INTEGER NOT NULL DEFAULT 0,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
 `;
 
 /** Default settings seeded on first boot (ON CONFLICT DO NOTHING keeps operator edits). */

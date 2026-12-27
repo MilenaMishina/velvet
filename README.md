@@ -53,7 +53,7 @@ Only `NEXT_PUBLIC_*` values reach the browser. Everything else is server-only.
 
 ## 3. Pages and routes
 
-Pages: `/` (home), `/s/[siteId]` (house), `/watch/[id]`, `/category/[slug]`, `/search`, `/trending`, `/gallery`, `/live`, `/likes`, `/wallet` (Velvet Kisses wallet), `/maintenance` (operator preview), `/login`, `/signup`, `/admin`, legal pages (`/about`, `/contact`, `/privacy`, `/terms`, `/dmca`, `/2257`), `/random`.
+Pages: `/` (home), `/s/[siteId]` (house), `/watch/[id]`, `/category/[slug]`, `/search`, `/trending`, `/gallery`, `/live`, `/arena` (Velvet Arena games hub), `/arena/jiggle-duel` (Jiggle Duel), `/likes`, `/wallet` (Velvet Kisses wallet), `/maintenance` (operator preview), `/login`, `/signup`, `/admin`, legal pages (`/about`, `/contact`, `/privacy`, `/terms`, `/dmca`, `/2257`), `/random`.
 
 - **House, category and search pages are paginated** — 24 posts per page with numbered links (`/s/desibabe?page=2`), plus house-switcher chips and a site-scoped Random button on house pages. Out-of-range pages clamp to the last page.
 - **Random** — `/random` always answers `302` with `Cache-Control: no-store` to a random published post (from every house, or one house with `?site=<id>`).
@@ -71,6 +71,10 @@ API routes:
 | `/api/likes`, `/api/views` | Likes and view counting. |
 | `GET /api/posts` | Post listing (locked posts never include media URLs). |
 | `GET /api/live/rooms` | Live directory feed: `limit` (1–100), `offset`, `country` (ISO-2), `gender=female|all|couple`, `tag` (e.g. `girls/milf`), `sort=popular|viewed|followed`. |
+| `/api/arena/queue` | Jiggle Duel live queue: `POST` join, `GET` heartbeat/poll (pairs with a waiting signed-in player, or starts an AI match after 6s), `DELETE` leave. Signed-in only. |
+| `POST /api/arena/bot` | Start a Jiggle Duel against the AI rival immediately (guests allowed). |
+| `GET/POST /api/arena/match/[id]` | Match state for one player (`token`); `POST { token, score }` submits the running score and finalises the round at 30s. |
+| `GET /api/arena/leaderboard` | Top duelists, the caller's own record and how many players are searching. |
 | `POST /api/unlock` | Spend Velvet Kisses to unlock a locked post for the signed-in member. |
 | `POST /api/chat` | AI companion (uses providers in `ai_providers`). |
 | `GET /api/cron/scrape?secret=…` | External scrape trigger. |
@@ -161,3 +165,14 @@ The `/live` page is a Stripchat-style directory: nothing plays until a visitor c
 `/admin → Settings → Maintenance` saves immediately when the toggle changes. While it is on, visitors see the maintenance screen on every public page; admins still see the site with a banner and a "Preview screen" link to `/maintenance`.
 
 `/admin → Settings → Landing page hero` saves the `hero_enabled` setting (`'1'` / `'0'`) immediately. When it is off, the home hero showcase is skipped and the cards start at the top of the page.
+
+## 12. Velvet Arena — Jiggle Duel
+
+`/arena` is the games hub; `/arena/jiggle-duel` is the first game. It copies the interface of the real-skin torso simulator (material, accessories, clothing, physics sliders, Hide/privacy blur) and turns it into a 30-second duel. The Arena link is in the desktop navbar, the mobile bottom nav and the footer.
+
+- **Round:** tap the breasts; every tap that lands during the 30 seconds scores one point. Taps elsewhere show "miss" and do not score. Most taps wins; a tie is a draw.
+- **Matchmaking:** a signed-in player joins `POST /api/arena/queue`. The server pairs two waiting signed-in players immediately (Postgres advisory lock; queue rows go stale after 12s). If no live player is found within 6 seconds, the server creates an AI rival match (Nova, Mira, Kiki or Zara). Guests scan for about 4 seconds and then play the AI rival. A signed-in player can also press "Play the AI rival" for an instant AI match.
+- **AI rival:** deterministic, human-like tap pattern (`botScoreAt` in `src/lib/arena-shared.ts`, about 135–170 taps per round), computed the same way on server and client. Submitted scores are clamped to 13 taps/second on the server.
+- **Real skin:** `src/components/arena/TorsoStage.tsx` (Three.js) renders the real Miyabi torso model (`public/models/miyabi-torso.glb`, 3444 weighted vertices) with the original soft-body simulation (springs, vertex weights, tap / drag / slap gestures) and the original garment fitting (lace bra, sports top) and decoration shapes. The surface uses a custom skin shader instead of jelly: soft skin tones with mottling and pores, subsurface warmth, studio rim lights, areolae painted in tangent space, plus heart stickers and crisscross tape. Three skin tones (Real skin, Dewy glow, Bronze), physics sliders (Stiffness, Bounce, Ripple, Size 100–200%) and a privacy blur toggle.
+- **Data:** `arena_queue`, `arena_matches` and `arena_players` tables (auto-created in `ensureSchema`). Signed-in results update `arena_players` (wins, losses, draws, best score, streak); the leaderboard shows on `/arena` and in the game panel.
+- **Sound:** short synthesised WebAudio tones (tap, countdown, win/lose), with a mute toggle in the header. Look settings persist in `localStorage` (`velvet:arena:look`).
