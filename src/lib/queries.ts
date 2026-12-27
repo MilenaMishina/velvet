@@ -73,6 +73,30 @@ export interface GalleryItem {
   createdAt: string;
 }
 
+export interface ThreadItem {
+  id: string;
+  userId: string;
+  authorName: string;
+  title: string;
+  body: string;
+  imageUrl: string | null;
+  status: string;
+  pinnedAt: string | null;
+  replyCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ThreadReply {
+  id: string;
+  threadId: string;
+  userId: string;
+  authorName: string;
+  body: string;
+  status: string;
+  createdAt: string;
+}
+
 type Row = Record<string, unknown>;
 
 function rowToPost(r: Row, siteAccent = '#FF3D7F'): PostCard {
@@ -346,6 +370,41 @@ async function listGalleryUncached(onlyPublished: boolean): Promise<GalleryItem[
   }));
 }
 
+function rowToThread(r: Row): ThreadItem {
+  return {
+    id: String(r.id), userId: String(r.user_id), authorName: String(r.author_name || 'Member'),
+    title: String(r.title), body: String(r.body ?? ''), imageUrl: r.image_url == null ? null : String(r.image_url),
+    status: String(r.status ?? 'published'), pinnedAt: r.pinned_at ? new Date(String(r.pinned_at)).toISOString() : null,
+    replyCount: Number(r.reply_count ?? 0), createdAt: new Date(String(r.created_at)).toISOString(),
+    updatedAt: new Date(String(r.updated_at ?? r.created_at)).toISOString(),
+  };
+}
+
+/** Threads feed — pinned first, then newest. */
+export async function listThreads(onlyPublished = true): Promise<ThreadItem[]> {
+  await ensureBooted();
+  return cached('threads:' + (onlyPublished ? 'pub' : 'all'), 20_000, async () => {
+    const rows = await many<Row>(`SELECT id, user_id, author_name, title, body, image_url, status, pinned_at, reply_count, created_at, updated_at FROM threads ${onlyPublished ? `WHERE status = 'published'` : ''} ORDER BY (pinned_at IS NOT NULL) DESC, pinned_at DESC NULLS LAST, created_at DESC LIMIT 120`);
+    return rows.map(rowToThread);
+  });
+}
+
+export async function getThread(id: string): Promise<{ thread: ThreadItem; replies: ThreadReply[] } | null> {
+  await ensureBooted();
+  return cached('thread:' + id, 12_000, async () => {
+    const r = await one<Row>(`SELECT id, user_id, author_name, title, body, image_url, status, pinned_at, reply_count, created_at, updated_at FROM threads WHERE id = $1`, [id]);
+    if (!r) return null;
+    const replyRows = await many<Row>(`SELECT id, thread_id, user_id, author_name, body, status, created_at FROM thread_replies WHERE thread_id = $1 AND status = 'published' ORDER BY created_at ASC LIMIT 200`, [id]);
+    return {
+      thread: rowToThread(r),
+      replies: replyRows.map((x) => ({
+        id: String(x.id), threadId: String(x.thread_id), userId: String(x.user_id), authorName: String(x.author_name || 'Member'),
+        body: String(x.body), status: String(x.status ?? 'published'), createdAt: new Date(String(x.created_at)).toISOString(),
+      })),
+    };
+  });
+}
+
 /** Count a view once the player has been watched for >= 5 seconds (called from the view beacon). */
 export async function recordView(postId: string, viewerKey: string): Promise<{ counted: boolean; views: number }> {
   const r = await one<{ post_id: string }>(
@@ -404,11 +463,11 @@ export async function randomPostId(siteId?: string): Promise<string | null> {
 }
 
 export interface AdminStats {
-  posts: number; videos: number; sites: number; users: number; views: number; likes: number; gallery: number; today: number; scraped24h: number;
+  posts: number; videos: number; sites: number; users: number; views: number; likes: number; gallery: number; threads: number; today: number; scraped24h: number;
 }
 
 export async function adminStats(): Promise<AdminStats> {
-  const [p, g] = await Promise.all([
+  const [p, g, t] = await Promise.all([
     one<{ posts: number; videos: number; views: number; likes: number; today: number; scraped24h: number }>(`
       SELECT COUNT(*)::int AS posts, COALESCE(SUM(GREATEST(media_count, 1)), 0)::int AS videos,
              COALESCE(SUM(views), 0)::int AS views, COALESCE(SUM(likes), 0)::int AS likes,
@@ -416,6 +475,7 @@ export async function adminStats(): Promise<AdminStats> {
              COUNT(*) FILTER (WHERE scraped_at >= NOW() - INTERVAL '24 hours')::int AS scraped24h
       FROM posts WHERE status = 'published'`),
     one<{ n: number }>(`SELECT COUNT(*)::int AS n FROM gallery_items`),
+    one<{ n: number }>(`SELECT COUNT(*)::int AS n FROM threads`).catch(() => null),
   ]);
   const [s, u] = await Promise.all([
     one<{ n: number }>(`SELECT COUNT(*)::int AS n FROM sites`),
@@ -423,6 +483,6 @@ export async function adminStats(): Promise<AdminStats> {
   ]);
   return {
     posts: p?.posts ?? 0, videos: p?.videos ?? 0, views: p?.views ?? 0, likes: p?.likes ?? 0,
-    today: p?.today ?? 0, scraped24h: p?.scraped24h ?? 0, gallery: g?.n ?? 0, sites: s?.n ?? 0, users: u?.n ?? 0,
+    today: p?.today ?? 0, scraped24h: p?.scraped24h ?? 0, gallery: g?.n ?? 0, threads: t?.n ?? 0, sites: s?.n ?? 0, users: u?.n ?? 0,
   };
 }

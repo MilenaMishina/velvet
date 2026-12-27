@@ -44,7 +44,7 @@ Only `NEXT_PUBLIC_*` values reach the browser. Everything else is server-only.
 
 ## 2. Architecture
 
-- **Database** — `src/lib/db.ts`: one `pg` pool on `globalThis`, schema created/migrated idempotently on first use (`sites`, `posts`, `post_views`, `likes`, `gallery_items`, `users`, `sessions`, `settings`, `scraper_keys`, `scrape_runs`, `ai_providers`, `post_unlocks`, `kiss_ledger`). Default settings are seeded with `ON CONFLICT DO NOTHING`.
+- **Database** — `src/lib/db.ts`: one `pg` pool on `globalThis`, schema created/migrated idempotently on first use (`sites`, `posts`, `post_views`, `likes`, `gallery_items`, `threads`, `thread_replies`, `users`, `sessions`, `settings`, `scraper_keys`, `scrape_runs`, `ai_providers`, `post_unlocks`, `kiss_ledger`). Default settings are seeded with `ON CONFLICT DO NOTHING`.
 - **Accounts** — `src/lib/accounts.ts` + `src/lib/auth.ts`: own users in the `users` table. Passwords use scrypt (`scrypt$<salt>$<hash>`). Accounts imported from the old Supabase project kept their bcrypt hashes and are upgraded to scrypt on their first sign-in. Sessions live in the `sessions` table behind an HTTP-only cookie.
 - **Storage** — `src/lib/storage.ts`: SigV4 `PUT`/`GET`/`DELETE` against U3, path-style, no SDK. The bucket is private (Altare currently limits public buckets), so `publicUrlFor()` returns `${NEXT_PUBLIC_SITE_URL}/api/media/<key>` (or `U3_PUBLIC_URL` if set).
 - **Media proxy** — `src/app/api/media/[...key]/route.ts`: signs a GET, streams the object from U3, sets long-lived immutable caching. Used for logos, theme background, captured covers and gallery images.
@@ -53,12 +53,12 @@ Only `NEXT_PUBLIC_*` values reach the browser. Everything else is server-only.
 
 ## 3. Pages and routes
 
-Pages: `/` (home), `/s/[siteId]` (house), `/watch/[id]`, `/category/[slug]`, `/search`, `/trending`, `/gallery`, `/live`, `/arena` (Velvet Arena games hub), `/arena/jiggle-duel` (Jiggle Duel), `/likes`, `/wallet` (Velvet Kisses wallet), `/maintenance` (operator preview), `/login`, `/signup`, `/admin`, legal pages (`/about`, `/contact`, `/privacy`, `/terms`, `/dmca`, `/2257`), `/random`.
+Pages: `/` (home), `/s/[siteId]` (house), `/watch/[id]`, `/category/[slug]`, `/search`, `/trending`, `/threads` (community threads; `/gallery` redirects here), `/live`, `/arena` (Velvet Arena games hub), `/arena/jiggle-duel` (Jiggle Duel), `/likes`, `/wallet` (Velvet Kisses wallet), `/maintenance` (operator preview), `/login`, `/signup`, `/admin`, legal pages (`/about`, `/contact`, `/privacy`, `/terms`, `/dmca`, `/2257`), `/random`.
 
 - **House, category and search pages are paginated** — 24 posts per page with numbered links (`/s/desibabe?page=2`), plus house-switcher chips and a site-scoped Random button on house pages. Out-of-range pages clamp to the last page.
 - **Random** — `/random` always answers `302` with `Cache-Control: no-store` to a random published post (from every house, or one house with `?site=<id>`).
 - **Scroll memory** — `ScrollManager` saves the scroll offset per URL in `sessionStorage`: browser Back, the watch page's Back button and reload return to the same spot. The home feed caches its loaded pages for 10 minutes (`PostFeed`), so Back restores the same cards too.
-- **Home extras** — a "Pick up where you left off" recently-viewed rail (`localStorage`) and the `/` keyboard shortcut to focus search (Esc blurs). The gallery has a keyboard lightbox.
+- **Threads** — signed-in members start threads and reply on `/threads` and `/threads/[id]` (one optional image per thread, up to 8 MB). `/admin → Threads` edits a thread's title and text, pins/unpins it, hides/publishes it or deletes it with its replies. The old `/gallery` URL redirects to `/threads`.
 - **Admin console chrome** — `/admin` has its own top bar and hides the visitor navbar, mobile bottom nav and companion chat.
 
 API routes:
@@ -69,6 +69,7 @@ API routes:
 | `GET /api/media/[...key]` | Stream an object from the private U3 bucket. |
 | `/api/auth/login`, `/api/auth/signup`, `/api/auth/logout`, `/api/auth/me` | Member accounts. |
 | `/api/likes`, `/api/views` | Likes and view counting. |
+| `/api/threads`, `/api/threads/upload`, `/api/threads/[id]/replies` | Member threads: list, create, attach one image, reply. |
 | `GET /api/posts` | Post listing (locked posts never include media URLs). |
 | `GET /api/live/rooms` | Live directory feed: `limit` (1–100), `offset`, `country` (ISO-2), `gender=female|all|couple`, `tag` (e.g. `girls/milf`), `sort=popular|viewed|followed`. |
 | `/api/arena/queue` | Jiggle Duel live queue: `POST` join, `GET` heartbeat/poll (pairs with a waiting signed-in player, or starts an AI match after 6s), `DELETE` leave. Signed-in only. |
@@ -78,7 +79,7 @@ API routes:
 | `POST /api/unlock` | Spend Velvet Kisses to unlock a locked post for the signed-in member. |
 | `POST /api/chat` | AI companion (uses providers in `ai_providers`). |
 | `GET /api/cron/scrape?secret=…` | External scrape trigger. |
-| `/api/admin/*` | Admin login, sites, posts, settings, gallery, theme background, scraper keys/run, AI providers, users. |
+| `/api/admin/*` | Admin login, sites, posts, settings, threads (edit/pin/hide/delete), theme background, scraper keys/run, AI providers, users. |
 
 ## 4. Local development
 
@@ -166,13 +167,17 @@ The `/live` page is a Stripchat-style directory: nothing plays until a visitor c
 
 `/admin → Settings → Landing page hero` saves the `hero_enabled` setting (`'1'` / `'0'`) immediately. When it is off, the home hero showcase is skipped and the cards start at the top of the page.
 
-## 12. Velvet Arena — Jiggle Duel
+## 12. Velvet Threads
+
+`/threads` replaces the old photo Gallery. Signed-in members start threads from the composer at the top (title, text and one optional image) and reply on each thread page. The feed shows pinned threads first and has Latest / Pinned / Most discussed filters. Admins manage every thread in `/admin → Threads`.
+
+## 13. Velvet Arena — Jiggle Duel
 
 `/arena` is the games hub; `/arena/jiggle-duel` is the first game. It copies the interface of the real-skin torso simulator (material, accessories, clothing, physics sliders, Hide/privacy blur) and turns it into a 30-second duel. The Arena link is in the desktop navbar, the mobile bottom nav and the footer.
 
 - **Round:** tap the breasts; every tap that lands during the 30 seconds scores one point. Taps elsewhere show "miss" and do not score. Most taps wins; a tie is a draw.
 - **Matchmaking:** a signed-in player joins `POST /api/arena/queue`. The server pairs two waiting signed-in players immediately (Postgres advisory lock; queue rows go stale after 12s). If no live player is found within 6 seconds, the server creates an AI rival match (Nova, Mira, Kiki or Zara). Guests scan for about 4 seconds and then play the AI rival. A signed-in player can also press "Play the AI rival" for an instant AI match.
 - **AI rival:** deterministic, human-like tap pattern (`botScoreAt` in `src/lib/arena-shared.ts`, about 135–170 taps per round), computed the same way on server and client. Submitted scores are clamped to 13 taps/second on the server.
-- **Real skin:** `src/components/arena/TorsoStage.tsx` (Three.js) renders the real Miyabi torso model (`public/models/miyabi-torso.glb`, 3444 weighted vertices) with the original soft-body simulation (springs, vertex weights, tap / drag / slap gestures) and the original garment fitting (lace bra, sports top) and decoration shapes. The surface uses a custom skin shader instead of jelly: soft skin tones with mottling and pores, subsurface warmth, studio rim lights, areolae painted in tangent space, plus heart stickers and crisscross tape. Three skin tones (Real skin, Dewy glow, Bronze), physics sliders (Stiffness, Bounce, Ripple, Size 100–200%) and a privacy blur toggle.
+- **Real skin:** `src/components/arena/TorsoStage.tsx` (Three.js) renders the real Miyabi torso model (`public/models/miyabi-torso.glb`, 3444 weighted vertices) with the original soft-body simulation (springs, vertex weights, tap / drag / slap gestures) and the original garment fitting (lace bra, sports top) and decoration shapes. The surface uses a custom skin shader instead of jelly: soft skin tones with mottling and pores, subsurface warmth, studio rim lights, areolae and nipples painted in tangent space with feathered edges, Montgomery glands, soft relief and oily highlights, plus heart stickers and crisscross tape. The stage keeps the original torso-only framing. Three skin tones (Real skin, Dewy glow, Bronze), physics sliders (Stiffness, Bounce, Ripple, Size 100–200%) and a privacy blur toggle.
 - **Data:** `arena_queue`, `arena_matches` and `arena_players` tables (auto-created in `ensureSchema`). Signed-in results update `arena_players` (wins, losses, draws, best score, streak); the leaderboard shows on `/arena` and in the game panel.
 - **Sound:** short synthesised WebAudio tones (tap, countdown, win/lose), with a mute toggle in the header. Look settings persist in `localStorage` (`velvet:arena:look`).

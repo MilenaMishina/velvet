@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import { Heart, LayoutGrid, LogIn, LogOut, Radio, Search, Shuffle, Sparkles, Swords, TrendingUp, User } from 'lucide-react';
+import { Heart, LayoutGrid, LogIn, LogOut, MessagesSquare, Radio, Search, Shuffle, Swords, TrendingUp, User } from 'lucide-react';
 
 import { KissIcon } from '@/components/KissIcon';
 import { ThemeSwitcher } from '@/components/layout/ThemeSwitcher';
@@ -15,7 +15,7 @@ interface Me { id: string; email: string; displayName: string; role: string }
 const NAV = [
   { label: 'Sites', href: '/', icon: LayoutGrid },
   { label: 'Trending', href: '/trending', icon: TrendingUp },
-  { label: 'Gallery', href: '/gallery', icon: Sparkles },
+  { label: 'Threads', href: '/threads', icon: MessagesSquare },
   { label: 'Live', href: '/live', icon: Radio },
   { label: 'Arena', href: '/arena', icon: Swords },
 ] as const;
@@ -153,7 +153,7 @@ export function MobileBottomNav() {
   const items = [
     { label: 'Sites', href: '/', icon: LayoutGrid },
     { label: 'Trending', href: '/trending', icon: TrendingUp },
-    { label: 'Gallery', href: '/gallery', icon: Sparkles },
+    { label: 'Threads', href: '/threads', icon: MessagesSquare },
     { label: 'Live', href: '/live', icon: Radio },
     { label: 'Arena', href: '/arena', icon: Swords },
   ];

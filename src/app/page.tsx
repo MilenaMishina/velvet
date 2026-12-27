@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { ArrowUpRight, Flame, Radio, Sparkles, TrendingUp } from 'lucide-react';
+import { ArrowUpRight, Flame, MessagesSquare, Pin, Radio, Sparkles, TrendingUp } from 'lucide-react';
 
 import { HeroFX } from '@/components/HeroFX';
 import { PostCard } from '@/components/PostCard';
@@ -10,7 +10,7 @@ import { Reveal } from '@/components/Reveal';
 import { SiteCard } from '@/components/SiteCard';
 import { getSettings } from '@/lib/db';
 import { formatCompactNumber } from '@/lib/format';
-import { getHomeData, listGallery } from '@/lib/queries';
+import { getHomeData, listThreads } from '@/lib/queries';
 
 export const metadata: Metadata = {
   title: 'Velvet — every house, one index',
@@ -20,9 +20,9 @@ export const metadata: Metadata = {
 export const dynamic = 'force-dynamic';
 
 export default async function HomePage() {
-  const [data, galleryAll, settings] = await Promise.all([getHomeData(), listGallery(true), getSettings()]);
+  const [data, threadsAll, settings] = await Promise.all([getHomeData(), listThreads(true).catch(() => []), getSettings()]);
   const showHero = settings.hero_enabled !== '0';
-  const gallery = galleryAll.slice(0, 4);
+  const threads = threadsAll.slice(0, 4);
   const trending = data.trending.slice(0, 10);
   const houses = data.sites.filter((s) => s.enabled);
   const featured = data.trending.slice(0, 1).map((p) => ({ id: p.id, title: p.title, thumb: p.media[0]?.thumbnailUrl || p.thumbnailUrl }));
@@ -111,32 +111,51 @@ export default async function HomePage() {
           </Reveal>
         ) : null}
 
-        {/* ── Gallery teaser ─────────────────────────────────────────────────── */}
-        {gallery.length > 0 ? (
-          <Reveal as="section" aria-labelledby="gallery-heading" className="mt-14">
-            <div className="mb-4 flex items-end justify-between gap-4">
-              <div>
-                <h2 id="gallery-heading" className="inline-flex items-center gap-2 font-display text-2xl font-extrabold tracking-[-0.03em] sm:text-3xl">
-                  <Sparkles className="size-5 text-brass" aria-hidden />
-                  Gallery
-                </h2>
-                <p className="mt-1 text-sm text-foreground-muted">Hand-picked photo sets from the Velvet editors.</p>
-              </div>
-              <Link href="/gallery" className="inline-flex items-center gap-1 text-xs font-bold text-foreground-subtle transition-colors hover:text-primary">
-                Open gallery <ArrowUpRight className="size-3.5" aria-hidden />
-              </Link>
+        {/* ── Threads teaser ─────────────────────────────────────────────────── */}
+        <Reveal as="section" aria-labelledby="threads-heading" className="mt-16">
+          <div className="mb-4 flex items-end justify-between gap-4">
+            <div>
+              <p className="kicker mb-2"><MessagesSquare className="size-3.5" aria-hidden /> The room is talking</p>
+              <h2 id="threads-heading" className="font-display text-2xl font-extrabold tracking-[-0.03em] sm:text-3xl">
+                Threads <span className="signal-text">after dark</span>
+              </h2>
+              <p className="mt-1 text-sm text-foreground-muted">Finds, favourites and confessions from Velvet members. Start your own.</p>
             </div>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              {gallery.map((g) => (
-                <Link key={g.id} href="/gallery" className="group relative block aspect-[4/5] overflow-hidden rounded-card border border-line bg-surface-sunken">
-                  <img src={g.imageUrl} alt={g.title || 'Gallery photo'} loading="lazy" className="size-full object-cover transition-transform duration-500 group-hover:scale-[1.04]" />
-                  <div aria-hidden className="absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-black/75 to-transparent" />
-                  {g.title ? <p className="absolute inset-x-3 bottom-2.5 line-clamp-1 text-xs font-semibold text-white">{g.title}</p> : null}
+            <Link href="/threads" className="group inline-flex items-center gap-1 text-xs font-bold text-foreground-subtle transition-colors hover:text-primary">
+              Open threads <ArrowUpRight className="size-3.5 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" aria-hidden />
+            </Link>
+          </div>
+          {threads.length > 0 ? (
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {threads.map((t) => (
+                <Link key={t.id} href={`/threads/${t.id}`} className="group/thread home-thread-card">
+                  {t.imageUrl ? (
+                    <img src={t.imageUrl} alt="" loading="lazy" className="absolute inset-0 size-full object-cover transition-transform duration-700 group-hover/thread:scale-105" />
+                  ) : (
+                    <span aria-hidden className="absolute inset-0 bg-[radial-gradient(120%_90%_at_20%_0%,hsl(342_92%_58%/0.38),transparent_58%),radial-gradient(90%_80%_at_100%_100%,hsl(278_88%_62%/0.32),transparent_60%)]" />
+                  )}
+                  <span aria-hidden className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/35 to-transparent" />
+                  <span className="relative flex h-full flex-col justify-between gap-4 p-4">
+                    <span className="flex items-center justify-between gap-2 text-[0.62rem] font-bold text-white/75">
+                      <span className="rounded-pill bg-black/45 px-2.5 py-1 backdrop-blur-sm">{t.authorName}</span>
+                      {t.pinnedAt ? <span className="inline-flex items-center gap-1 rounded-pill bg-brass/90 px-2 py-1 text-black"><Pin className="size-2.5" aria-hidden /> Pinned</span> : null}
+                    </span>
+                    <span>
+                      <span className="line-clamp-2 font-display text-lg font-extrabold leading-tight text-white">{t.title}</span>
+                      <span className="mt-1.5 block text-[0.7rem] font-semibold text-white/70">{t.replyCount} {t.replyCount === 1 ? 'reply' : 'replies'}</span>
+                    </span>
+                  </span>
                 </Link>
               ))}
             </div>
-          </Reveal>
-        ) : null}
+          ) : (
+            <Link href="/threads" className="thread-empty group block !mt-0 hover:border-primary/50">
+              <span className="mx-auto grid size-12 place-items-center rounded-full border border-primary/35 bg-primary/10"><MessagesSquare className="size-5 text-primary" aria-hidden /></span>
+              <p className="mt-3 font-display text-lg font-extrabold">The room is quiet. Open the first thread.</p>
+              <p className="mt-1 text-sm text-foreground-muted">Sign in, say what is on your mind, and start the conversation.</p>
+            </Link>
+          )}
+        </Reveal>
 
         {/* ── Live teaser ────────────────────────────────────────────────────── */}
         <Reveal as="section" className="mt-14">

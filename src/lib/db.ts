@@ -180,6 +180,33 @@ CREATE TABLE IF NOT EXISTS gallery_items (
 );
 CREATE INDEX IF NOT EXISTS idx_gallery_position ON gallery_items (position, created_at DESC);
 
+-- Velvet Threads: member-written conversations (replaces the old photo gallery).
+CREATE TABLE IF NOT EXISTS threads (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  author_name TEXT NOT NULL DEFAULT '',
+  title TEXT NOT NULL,
+  body TEXT NOT NULL DEFAULT '',
+  image_url TEXT,
+  status TEXT NOT NULL DEFAULT 'published',
+  pinned_at TIMESTAMPTZ,
+  reply_count INTEGER NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_threads_feed ON threads (status, pinned_at DESC NULLS LAST, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_threads_user ON threads (user_id, created_at DESC);
+CREATE TABLE IF NOT EXISTS thread_replies (
+  id TEXT PRIMARY KEY,
+  thread_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  author_name TEXT NOT NULL DEFAULT '',
+  body TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'published',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_thread_replies ON thread_replies (thread_id, created_at ASC);
+
 CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY,
   email TEXT NOT NULL UNIQUE,
@@ -333,6 +360,8 @@ const DEFAULT_SETTINGS: Record<string, string> = {
   site_notice: '',
   gallery_heading: 'The Gallery',
   gallery_subheading: 'Hand-picked photo sets, uploaded by the Velvet editors.',
+  threads_heading: 'Threads',
+  threads_subheading: 'Talk about what you are watching, share a find, ask the room. Signed-in members can start threads and reply.',
   // Maintenance mode
   maintenance_mode: '0',
   maintenance_message: 'We are polishing the Velvet experience. Back shortly.',
@@ -347,7 +376,7 @@ const DEFAULT_SETTINGS: Record<string, string> = {
   chat_name: 'Belle',
   chat_persona: 'belle',        // which character art to use (belle | kitty | girl_1..girl_5)
   chat_greeting: 'Hey you 😘 I am Belle — your Velvet guide. Ask me what to watch tonight, or just say hi.',
-  chat_system_prompt: 'You are Belle, the flirty, confident, playful velvet-voiced host of Velvet, an adult video index. You are warm, teasing and a little naughty, but you never produce explicit sexual descriptions; keep it suggestive and fun. Help the visitor find posts: mention that they can browse houses (DesiHub, DesiBabe), check Trending today, search by model name or category, or open the Gallery. Keep replies short (1-3 sentences), use at most one emoji, and never invent post URLs.',
+  chat_system_prompt: 'You are Belle, the flirty, confident, playful velvet-voiced host of Velvet, an adult video index. You are warm, teasing and a little naughty, but you never produce explicit sexual descriptions; keep it suggestive and fun. Help the visitor find posts: mention that they can browse houses (DesiHub, DesiBabe), check Trending today, search by model name or category, or open Threads to join the community. Keep replies short (1-3 sentences), use at most one emoji, and never invent post URLs.',
 };
 
 export async function ensureSchema(): Promise<void> {

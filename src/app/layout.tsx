@@ -4,6 +4,7 @@ import type { Metadata, Viewport } from 'next';
 import { cookies } from 'next/headers';
 import { Bricolage_Grotesque, Instrument_Sans, JetBrains_Mono } from 'next/font/google';
 
+import { AmbientFX } from '@/components/AmbientFX';
 import { BackgroundStage } from '@/components/BackgroundStage';
 import { CompanionChat } from '@/components/chat/CompanionChat';
 import { Footer } from '@/components/layout/Footer';
@@ -60,6 +61,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       </head>
       <body>
         {hasBg ? <BackgroundStage bg={bg} /> : null}
+        <AmbientFX />
         <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-control focus:bg-surface-raised focus:px-4 focus:py-2 focus:text-sm">
           Skip to content
         </a>
@@ -67,12 +69,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <ScrollManager />
         {maintenance && isAdmin ? <MaintenanceBanner /> : null}
         {maintenance && !isAdmin ? (
-          <main id="main" className="min-h-[70vh] pt-16">
+          <main id="main" className="relative z-10 min-h-[70vh] pt-16">
             <Maintenance message={settings.maintenance_message || 'We are polishing the Velvet experience. Back shortly.'} />
           </main>
         ) : (
           <>
-            <main id="main" className="min-h-[70vh] pt-16">
+            <main id="main" className="relative z-10 min-h-[70vh] pt-16">
               {children}
             </main>
             <Footer />

@@ -64,8 +64,8 @@ const SKIN_TONES: Record<TorsoMaterialKey, SkinPalette> = {
     base: [0.795, 0.585, 0.475],
     light: [0.945, 0.815, 0.72],
     deep: [0.44, 0.275, 0.22],
-    areola: [0.66, 0.44, 0.385],
-    nipple: [0.72, 0.47, 0.42],
+    areola: [0.53, 0.325, 0.275],
+    nipple: [0.61, 0.375, 0.325],
     specPow: 92,
     specAmt: 0.13,
   },
@@ -73,8 +73,8 @@ const SKIN_TONES: Record<TorsoMaterialKey, SkinPalette> = {
     base: [0.85, 0.66, 0.56],
     light: [0.97, 0.85, 0.76],
     deep: [0.52, 0.34, 0.27],
-    areola: [0.69, 0.46, 0.405],
-    nipple: [0.75, 0.5, 0.45],
+    areola: [0.57, 0.35, 0.3],
+    nipple: [0.66, 0.41, 0.36],
     specPow: 132,
     specAmt: 0.32,
   },
@@ -82,8 +82,8 @@ const SKIN_TONES: Record<TorsoMaterialKey, SkinPalette> = {
     base: [0.66, 0.45, 0.33],
     light: [0.86, 0.65, 0.48],
     deep: [0.34, 0.2, 0.14],
-    areola: [0.52, 0.31, 0.24],
-    nipple: [0.58, 0.36, 0.29],
+    areola: [0.41, 0.235, 0.18],
+    nipple: [0.49, 0.285, 0.22],
     specPow: 96,
     specAmt: 0.2,
   },
@@ -380,24 +380,38 @@ const SKIN_FRAG = `
     float rr = av.z;
     float front = av.w;
 
-    float areolaOuter = (1.0 - smoothstep(0.024, 0.046, rr)) * front;
-    float areolaInner = (1.0 - smoothstep(0.012, 0.03, rr)) * front;
-    float nipple = (1.0 - smoothstep(0.006, 0.0135, rr)) * front;
-    float glandNoise = noise3(vBasePos * 115.0) * 0.55 + noise3(vBasePos * 260.0) * 0.45;
+    // Natural areola: irregular feathered edge, fine tissue grain, Montgomery
+    // glands, a soft raised centre and a darker, softly lit nipple.
+    float ang = atan(auv.y, auv.x);
+    float tissue = noise3(vBasePos * 95.0) * 0.55 + noise3(vBasePos * 230.0) * 0.45;
+    float glandNoise = noise3(vBasePos * 150.0 + vec3(4.1, 2.3, 7.7));
+    float edgeWarp = (tissue - 0.5) * 0.010 + 0.0032 * sin(ang * 5.0 + tissue * 4.0);
+    float rrE = rr + edgeWarp;
+    float areolaOuter = (1.0 - smoothstep(0.030, 0.052, rrE)) * front;
+    float mound = (1.0 - smoothstep(0.013, 0.031, rrE)) * front;
+    float nipple = (1.0 - smoothstep(0.0072, 0.0132, rr + (glandNoise - 0.5) * 0.0024)) * front;
+    float glandRing = smoothstep(0.019, 0.026, rrE) * (1.0 - smoothstep(0.033, 0.043, rrE)) * front;
+    float glandBumps = smoothstep(0.60, 0.9, noise3(vec3(cos(ang) * 12.0, sin(ang) * 12.0, 2.0) + vBasePos * 42.0)) * glandRing;
+    float radial = 0.5 + 0.5 * sin(ang * 19.0 + rrE * 280.0 + tissue * 3.0);
 
-    vec3 areolaCol = mix(uAreola * (0.88 + 0.18 * glandNoise), uAreola * 1.04, areolaInner * 0.3);
-    vec3 nippleCol = mix(uNipple * (0.92 + 0.12 * lit), uNipple * 1.04, smoothstep(0.006, 0.0, rr) * 0.3);
-    vec3 paint = mix(areolaCol, nippleCol, nipple * 0.9);
-    float skinLit = 0.74 + 0.3 * lit + fill * 0.06;
-    float paintSpec = (specWide * 0.8 + specSoft * 0.8) * (0.5 + 1.0 * nipple);
-    paint = paint * skinLit + vec3(1.0, 0.9, 0.84) * paintSpec;
-    // Tiny raised relief: bright top-left, soft shadow bottom-right.
-    vec2 dirUV = auv / max(rr, 0.0001);
-    float relief = dot(dirUV, vec2(-0.36, 0.52));
-    paint += vec3(0.04, 0.022, 0.016) * relief * (0.3 + 0.55 * nipple);
+    vec3 areolaCol = mix(uAreola * 0.80, uAreola, smoothstep(0.0, 0.034, rrE));
+    areolaCol *= 0.90 + 0.20 * tissue;
+    vec3 nippleCol = uNipple * (0.82 + 0.24 * lit) + uNipple * 0.12 * smoothstep(0.006, 0.0, rr);
+    vec3 paint = mix(areolaCol, nippleCol, nipple * 0.94);
+    paint *= 1.0 - 0.055 * glandRing * (1.0 - nipple) * (0.35 + 0.65 * radial);
+    // Soft contact shadow where the raised nipple meets the areola.
+    float collar = smoothstep(0.009, 0.015, rrE) * (1.0 - smoothstep(0.015, 0.023, rrE));
+    paint *= 1.0 - 0.18 * collar;
 
-    float areolaMix = areolaOuter * 0.82;
-    skin = mix(skin, paint, areolaMix);
+    float paintLit = 0.72 + 0.30 * lit + fill * 0.06;
+    paint *= paintLit;
+    paint += vec3(0.012, 0.006, 0.004) * sss;
+    // Gentle top-left relief so the centre and glands read as soft tissue, not paint.
+    float hl = max(0.0, dot(normalize(auv + vec2(0.0001)), vec2(-0.42, 0.56)));
+    paint += vec3(0.085, 0.048, 0.034) * (nipple * 0.62 + mound * 0.22 + glandBumps * 0.34) * (0.22 + 0.78 * hl) * (0.45 + 0.55 * lit);
+    paint += vec3(1.0, 0.9, 0.84) * (specWide * 0.62 + specSoft * 0.72 + specFill * 0.5) * (0.42 + 0.95 * nipple);
+
+    skin = mix(skin, paint, areolaOuter * 0.9);
 
     // Dark glossy heart stickers / tape (port of the original decoration SDF).
     if (uDecor > 0.5) {

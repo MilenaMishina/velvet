@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   Activity, Bot, Check, Clock, Database, Eye, EyeOff, ExternalLink, Film, Heart, Image as ImageIcon, KeyRound,
-  LayoutDashboard, Loader2, Lock, LockOpen, LogOut, Palette, Pencil, Pin, PinOff, Play, Plus, RefreshCw, Save, Search, Settings as SettingsIcon,
+  LayoutDashboard, Loader2, Lock, LockOpen, LogOut, MessagesSquare, Palette, Pencil, Pin, PinOff, Play, Plus, RefreshCw, Save, Search, Settings as SettingsIcon,
   ShieldCheck, Sparkles, Trash2, TriangleAlert, Upload, UserCheck, UserCog, UserX, Wrench, X, Zap,
 } from 'lucide-react';
 
@@ -25,16 +25,16 @@ interface ProviderRow { id: number; label: string; kind: string; base_url: strin
 interface ProviderKind { kind: string; label: string; defaultBase: string; models: string[] }
 interface RunRow { id: number; siteId: string | null; trigger: string; startedAt: string; finishedAt: string | null; status: string; pages: number; added: number; updated: number; errors: number; notes: unknown }
 interface UserRow { id: string; email: string; displayName: string; role: 'member' | 'admin'; suspended: boolean; createdAt: string; sessions: number; lastLoginAt: string | null; kisses: number }
-interface GalleryRow { id: string; title: string | null; caption: string | null; imageUrl: string; position: number; status: string; createdAt: string }
+interface ThreadRow { id: string; userId: string; authorName: string; title: string; body: string; imageUrl: string | null; status: string; pinnedAt: string | null; replyCount: number; createdAt: string; updatedAt: string }
 interface PostRow { id: string; siteId: string; siteName: string; title: string; slug: string; kind: string; thumbnailUrl: string | null; views: number; likes: number; mediaCount: number; status: string; locked: boolean; price: number; publishedAt: string | null; scrapedAt: string; pinnedAt: string | null }
 interface AdminData {
-  stats: { posts: number; videos: number; sites: number; users: number; views: number; likes: number; gallery: number; today: number; scraped24h: number };
+  stats: { posts: number; videos: number; sites: number; users: number; views: number; likes: number; gallery: number; threads: number; today: number; scraped24h: number };
   sites: SiteRow[]; users: UserRow[]; userError: string | null; runs: RunRow[]; keys: KeyRow[]; pool: Pool;
-  settings: Record<string, string>; gallery: GalleryRow[]; posts: PostRow[]; engagement: { views24: number; likes24: number };
+  settings: Record<string, string>; threads: ThreadRow[]; posts: PostRow[]; engagement: { views24: number; likes24: number };
   providers: ProviderRow[]; providerKinds: ProviderKind[];
 }
 
-type Tab = 'overview' | 'scraper' | 'keys' | 'ai' | 'sites' | 'gallery' | 'posts' | 'users' | 'settings';
+type Tab = 'overview' | 'scraper' | 'keys' | 'ai' | 'sites' | 'threads' | 'posts' | 'users' | 'settings';
 
 const TABS: Array<{ id: Tab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
@@ -42,7 +42,7 @@ const TABS: Array<{ id: Tab; label: string; icon: React.ComponentType<{ classNam
   { id: 'keys', label: 'API keys', icon: KeyRound },
   { id: 'ai', label: 'AI companion', icon: Bot },
   { id: 'sites', label: 'Sites', icon: Database },
-  { id: 'gallery', label: 'Gallery', icon: ImageIcon },
+  { id: 'threads', label: 'Threads', icon: MessagesSquare },
   { id: 'posts', label: 'Posts', icon: Film },
   { id: 'users', label: 'Users', icon: UserCog },
   { id: 'settings', label: 'Settings', icon: SettingsIcon },
@@ -77,17 +77,17 @@ export function AdminDashboard({ initial }: { initial: AdminData }) {
     setRefreshing(true);
     if (!silent) showToast('ok', 'Refreshing live data…');
     try {
-      const [keys, runs, sites, gallery, posts, users, settings, ai] = await Promise.all([
+      const [keys, runs, sites, threads, posts, users, settings, ai] = await Promise.all([
         api<{ keys: KeyRow[]; summary: Pool }>('/api/admin/scraper/keys'),
         api<{ runs: Array<Record<string, unknown>>; running: boolean }>('/api/admin/scraper/run'),
         api<{ sites: Array<Record<string, unknown>> }>('/api/admin/sites'),
-        api<{ items: GalleryRow[] }>('/api/admin/gallery'),
+        api<{ threads: ThreadRow[] }>('/api/admin/threads'),
         api<{ posts: Array<Record<string, unknown>> }>('/api/admin/posts?limit=80'),
         api<{ users: UserRow[] }>('/api/admin/users'),
         api<{ settings: Record<string, string> }>('/api/admin/settings'),
         api<{ providers: ProviderRow[]; kinds: ProviderKind[] }>('/api/admin/ai'),
       ]);
-      const failed = [keys, runs, sites, gallery, posts, users, settings, ai].filter((r) => !r.ok).length;
+      const failed = [keys, runs, sites, threads, posts, users, settings, ai].filter((r) => !r.ok).length;
       setData((d) => ({
         ...d,
         keys: keys.ok && keys.data ? keys.data.keys : d.keys,
@@ -100,7 +100,13 @@ export function AdminDashboard({ initial }: { initial: AdminData }) {
         settings: settings.ok && settings.data ? settings.data.settings : d.settings,
         providers: ai.ok && ai.data ? ai.data.providers : d.providers,
         providerKinds: ai.ok && ai.data ? ai.data.kinds : d.providerKinds,
-        sites: sites.ok && sites.data ? d.sites : d.sites,
+        sites: sites.ok && sites.data ? sites.data.sites.map((s) => ({
+          id: String(s.id), name: String(s.name), domain: String(s.domain), baseUrl: String(s.base_url), tagline: s.tagline ? String(s.tagline) : null,
+          description: s.description ? String(s.description) : null, logoUrl: s.logo_url ? String(s.logo_url) : null, accent: String(s.accent), accent2: String(s.accent_2),
+          enabled: Boolean(s.enabled), position: Number(s.position ?? 0), aspectRatio: Number(s.aspect_ratio ?? 0.75), postCount: Number(s.post_count ?? 0),
+          videoCount: Number(s.video_count ?? 0), todayCount: Number(s.today_count ?? 0), lastScrapedAt: s.last_scraped_at ? String(s.last_scraped_at) : null,
+        })) : d.sites,
+        threads: threads.ok && threads.data ? threads.data.threads : d.threads,
         posts: posts.ok && posts.data ? posts.data.posts.map((p) => ({
           id: String(p.id), siteId: String(p.site_id),
           siteName: d.sites.find((s) => s.id === String(p.site_id))?.name || String(p.site_id),
@@ -160,7 +166,7 @@ export function AdminDashboard({ initial }: { initial: AdminData }) {
         </div>
         {refreshing ? <span className="admin-progress absolute inset-x-0 bottom-0 h-0.5 overflow-hidden" aria-hidden><span className="block h-full w-1/3 bg-primary" /></span> : null}
       </header>
-      <div className="mx-auto max-w-[1720px] px-4 pb-8 pt-6 sm:px-6 lg:px-8">
+      <div className="admin-shell mx-auto max-w-[1720px] px-4 pb-8 pt-6 sm:px-6 lg:px-8">
       <div className="flex flex-col gap-6 lg:flex-row">
         {/* Sidebar */}
         <aside className="lg:w-60 lg:shrink-0">
@@ -173,9 +179,9 @@ export function AdminDashboard({ initial }: { initial: AdminData }) {
                   : t.id === 'users' ? String(data.users.length)
                     : t.id === 'sites' ? String(data.sites.length)
                       : t.id === 'keys' ? String(data.keys.length)
-                        : t.id === 'gallery' ? String(data.gallery.length) : null;
+                        : t.id === 'threads' ? String(data.threads.length) : null;
                 return (
-                  <button key={t.id} type="button" aria-current={tab === t.id ? 'page' : undefined} onClick={() => { setTab(t.id); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className={cn('flex shrink-0 items-center gap-2.5 rounded-control px-3 py-2 text-[0.8rem] font-semibold transition-all', tab === t.id ? 'bg-surface-raised text-foreground shadow-sm' : 'text-foreground-muted hover:bg-surface-raised/60 hover:text-foreground')}>
+                  <button key={t.id} type="button" aria-current={tab === t.id ? 'page' : undefined} onClick={() => { setTab(t.id); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className={cn('admin-tab flex shrink-0 items-center gap-2.5 rounded-control px-3 py-2 text-[0.8rem] font-semibold transition-all', tab === t.id ? 'admin-tab-active text-foreground' : 'text-foreground-muted hover:bg-surface-raised/60 hover:text-foreground')}>
                     <Icon className={cn('size-4', tab === t.id ? 'text-primary' : '')} aria-hidden />
                     <span>{t.label}</span>
                     {badge ? <span className="ml-auto hidden rounded-pill bg-surface-sunken px-1.5 py-0.5 text-[0.58rem] font-bold tabular-nums text-foreground-subtle lg:inline">{badge}</span> : null}
@@ -187,13 +193,13 @@ export function AdminDashboard({ initial }: { initial: AdminData }) {
         </aside>
 
         {/* Content */}
-        <div className="min-w-0 flex-1">
+        <div key={tab} className="admin-tab-in min-w-0 flex-1">
           {tab === 'overview' ? <OverviewTab data={data} onRefresh={refreshAll} refreshing={refreshing} /> : null}
           {tab === 'scraper' ? <ScraperTab data={data} onRefresh={refreshAll} toast={showToast} /> : null}
           {tab === 'keys' ? <KeysTab data={data} onRefresh={refreshAll} toast={showToast} /> : null}
           {tab === 'ai' ? <AiTab data={data} onRefresh={refreshAll} toast={showToast} /> : null}
           {tab === 'sites' ? <SitesTab data={data} onRefresh={refreshAll} toast={showToast} /> : null}
-          {tab === 'gallery' ? <GalleryTab data={data} onRefresh={refreshAll} toast={showToast} /> : null}
+          {tab === 'threads' ? <ThreadsAdminTab data={data} onRefresh={refreshAll} toast={showToast} /> : null}
           {tab === 'posts' ? <PostsTab data={data} onRefresh={refreshAll} toast={showToast} /> : null}
           {tab === 'users' ? <UsersTab data={data} onRefresh={refreshAll} toast={showToast} /> : null}
           {tab === 'settings' ? <SettingsTab data={data} onRefresh={refreshAll} toast={showToast} /> : null}
@@ -246,7 +252,7 @@ function OverviewTab({ data, onRefresh, refreshing }: { data: AdminData; onRefre
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
         <Stat label="Posts" value={formatCompactNumber(data.stats.posts)} hint={`${formatCompactNumber(data.stats.today)} in the last 24h`} icon={Film} />
-        <Stat label="Videos" value={formatCompactNumber(data.stats.videos)} hint={`${formatCompactNumber(data.stats.gallery)} gallery photos`} icon={Play} />
+        <Stat label="Videos" value={formatCompactNumber(data.stats.videos)} hint={`${formatCompactNumber(data.stats.threads ?? data.threads.length)} community threads`} icon={Play} />
         <Stat label="Views" value={formatCompactNumber(data.stats.views)} hint={`${formatCompactNumber(data.engagement.views24)} in the last 24h`} icon={Eye} />
         <Stat label="Likes" value={formatCompactNumber(data.stats.likes)} hint={`${formatCompactNumber(data.engagement.likes24)} in the last 24h`} icon={Heart} />
         <Stat label="Members" value={formatCompactNumber(data.stats.users)} hint={`${data.users.filter((u) => u.suspended).length} suspended`} icon={UserCog} />
@@ -582,69 +588,109 @@ function SitesTab({ data, onRefresh, toast }: { data: AdminData; onRefresh: () =
   );
 }
 
-/* --------------------------------- gallery --------------------------------- */
+/* --------------------------------- threads --------------------------------- */
 
-function GalleryTab({ data, onRefresh, toast }: { data: AdminData; onRefresh: () => Promise<void>; toast: (k: 'ok' | 'err', t: string) => void }) {
-  const [title, setTitle] = useState('');
-  const [caption, setCaption] = useState('');
-  const [file, setFile] = useState<File | null>(null);
-  const [busy, setBusy] = useState(false);
-  const inputRef = useRef<HTMLInputElement | null>(null);
+function ThreadsAdminTab({ data, onRefresh, toast }: { data: AdminData; onRefresh: (silent?: boolean) => Promise<void>; toast: (k: 'ok' | 'err', t: string) => void }) {
+  const [q, setQ] = useState('');
+  const [filter, setFilter] = useState<'all' | 'pinned' | 'hidden'>('all');
+  const [editing, setEditing] = useState<{ id: string; title: string; body: string } | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
 
-  const upload = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!file) { toast('err', 'Choose an image first'); return; }
-    setBusy(true);
-    const fd = new FormData();
-    fd.append('file', file); fd.append('title', title); fd.append('caption', caption);
-    const r = await api('/api/admin/gallery', { method: 'POST', body: fd });
-    setBusy(false);
-    if (!r.ok) { toast('err', r.error || 'Upload failed'); return; }
-    toast('ok', 'Photo added to the gallery');
-    setTitle(''); setCaption(''); setFile(null); if (inputRef.current) inputRef.current.value = '';
-    await onRefresh();
+  const patch = async (id: string, body: Record<string, unknown>, msg: string) => {
+    setBusy(id);
+    const r = await api('/api/admin/threads', { method: 'PATCH', body: JSON.stringify({ id, ...body }) });
+    setBusy(null);
+    if (!r.ok) { toast('err', r.error || 'Could not update the thread'); return; }
+    toast('ok', msg);
+    if (editing?.id === id) setEditing(null);
+    await onRefresh(true);
   };
-  const patch = async (id: string, body: Record<string, unknown>, msg: string) => { const r = await api('/api/admin/gallery', { method: 'PATCH', body: JSON.stringify({ id, ...body }) }); toast(r.ok ? 'ok' : 'err', r.ok ? msg : r.error || 'Failed'); await onRefresh(); };
-  const remove = async (id: string) => { const r = await api(`/api/admin/gallery?id=${encodeURIComponent(id)}`, { method: 'DELETE' }); toast(r.ok ? 'ok' : 'err', r.ok ? 'Photo deleted' : r.error || 'Failed'); await onRefresh(); };
+  const remove = async (t: ThreadRow) => {
+    if (!window.confirm(`Delete “${t.title}” and all of its replies permanently?`)) return;
+    setBusy(t.id);
+    const r = await api(`/api/admin/threads?id=${encodeURIComponent(t.id)}`, { method: 'DELETE' });
+    setBusy(null);
+    if (!r.ok) { toast('err', r.error || 'Could not delete the thread'); return; }
+    toast('ok', 'Thread and replies deleted');
+    if (editing?.id === t.id) setEditing(null);
+    await onRefresh(true);
+  };
+
+  const rows = data.threads.filter((t) => {
+    if (filter === 'pinned' && !t.pinnedAt) return false;
+    if (filter === 'hidden' && t.status === 'published') return false;
+    const term = q.trim().toLowerCase();
+    return !term || `${t.title} ${t.body} ${t.authorName}`.toLowerCase().includes(term);
+  });
 
   return (
     <div className="space-y-6">
-      <SectionHead title="Gallery" sub="Photos uploaded here appear on the public Gallery page and its homepage teaser." />
+      <SectionHead title="Threads" sub="Moderate the community feed: edit a thread, pin it to the top, hide it or delete it with its replies." />
 
-      <form onSubmit={upload} className="panel rounded-card p-5">
-        <h3 className="font-display text-lg font-extrabold">Upload a photo</h3>
-        <div className="mt-3 grid gap-3 sm:grid-cols-2">
-          <label className="block"><span className="text-xs font-bold text-foreground-muted">Title (optional)</span><input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Set name" className="mt-1 w-full rounded-control border border-line bg-surface-sunken px-3 py-2 text-sm outline-none focus:border-primary/70" /></label>
-          <label className="block"><span className="text-xs font-bold text-foreground-muted">Caption (optional)</span><input value={caption} onChange={(e) => setCaption(e.target.value)} placeholder="Short caption" className="mt-1 w-full rounded-control border border-line bg-surface-sunken px-3 py-2 text-sm outline-none focus:border-primary/70" /></label>
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <div className="panel flex h-10 min-w-[220px] flex-1 items-center gap-2 rounded-pill px-4">
+          <Search className="size-4 text-foreground-subtle" aria-hidden />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search threads, authors or text…" aria-label="Search threads" className="min-w-0 flex-1 bg-transparent text-sm outline-none" />
         </div>
-        <div className="mt-3 flex flex-wrap items-center gap-3">
-          <input ref={inputRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="text-sm text-foreground-muted file:mr-3 file:rounded-pill file:border-0 file:bg-surface-raised file:px-4 file:py-2 file:text-xs file:font-bold file:text-foreground" />
-          <button disabled={busy || !file} className="signal-gradient inline-flex items-center gap-1.5 rounded-control px-5 py-2.5 text-sm font-extrabold text-primary-foreground shadow-glow disabled:opacity-60">{busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Sparkles className="size-4" aria-hidden />} {busy ? 'Uploading…' : 'Upload'}</button>
-          <span className="text-xs text-foreground-subtle">JPEG, PNG, WebP, GIF or AVIF · up to 8 MB</span>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {([['all', `All (${data.threads.length})`], ['pinned', 'Pinned'], ['hidden', 'Hidden']] as const).map(([id, label]) => (
+            <button key={id} type="button" onClick={() => setFilter(id)} aria-pressed={filter === id} className={cn('chip', filter === id && 'chip-active')}>{label}</button>
+          ))}
         </div>
-      </form>
+      </div>
 
-      {data.gallery.length === 0 ? <p className="rounded-card border border-dashed border-line-strong p-8 text-center text-sm text-foreground-subtle">No gallery photos yet.</p> : (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-          {data.gallery.map((g) => (
-            <div key={g.id} className="panel overflow-hidden rounded-card">
-              <div className="relative aspect-[4/5] bg-surface-sunken"><img src={g.imageUrl} alt={g.title || ''} className="size-full object-cover" loading="lazy" />
-                {g.status !== 'published' ? <span className="absolute left-2 top-2 rounded-pill bg-black/75 px-2 py-0.5 text-[0.6rem] font-bold text-white">HIDDEN</span> : null}
-              </div>
-              <div className="space-y-2 p-3">
-                <p className="line-clamp-1 text-sm font-semibold">{g.title || 'Untitled'}</p>
-                <p className="line-clamp-1 text-xs text-foreground-subtle">{g.caption || '—'}</p>
-                <div className="flex items-center gap-1.5">
-                  <button type="button" onClick={() => void patch(g.id, { status: g.status === 'published' ? 'hidden' : 'published' }, g.status === 'published' ? 'Photo hidden' : 'Photo published')} className="rounded-pill border border-line px-2.5 py-1 text-[0.66rem] font-bold text-foreground-muted hover:text-foreground">{g.status === 'published' ? 'Hide' : 'Publish'}</button>
-                  <button type="button" onClick={() => void remove(g.id)} aria-label="Delete photo" className="ml-auto grid size-7 place-items-center rounded-full text-foreground-subtle hover:bg-danger/15 hover:text-danger"><Trash2 className="size-3.5" aria-hidden /></button>
+      {rows.length === 0 ? (
+        <p className="rounded-card border border-dashed border-line-strong p-8 text-center text-sm text-foreground-subtle">{data.threads.length === 0 ? 'No member threads yet. Signed-in visitors can start one on /threads.' : 'No threads match this filter.'}</p>
+      ) : (
+        <div className="space-y-3">
+          {rows.map((t) => (
+            <div key={t.id} className={cn('panel rounded-card p-4 transition-colors sm:p-5', t.status !== 'published' && 'border-warning/40 bg-warning/[0.04]')}>
+              <div className="flex items-start gap-3">
+                {t.imageUrl ? <span className="hidden size-16 shrink-0 overflow-hidden rounded-control border border-line bg-surface-sunken sm:block"><img src={t.imageUrl} alt="" className="size-full object-cover" loading="lazy" /></span> : null}
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-1.5 text-[0.66rem] font-semibold text-foreground-subtle">
+                    <span className="font-bold text-foreground-muted">{t.authorName}</span><span aria-hidden>·</span><span suppressHydrationWarning>{formatRelativeTime(t.createdAt)}</span>
+                    {t.pinnedAt ? <span className="inline-flex items-center gap-1 rounded-pill bg-brass/15 px-2 py-0.5 text-[0.6rem] font-extrabold text-brass"><Pin className="size-3" aria-hidden /> PINNED</span> : null}
+                    {t.status !== 'published' ? <span className="rounded-pill bg-warning/15 px-2 py-0.5 text-[0.6rem] font-extrabold uppercase text-warning">Hidden</span> : null}
+                    <span className="rounded-pill bg-surface-raised px-2 py-0.5 text-[0.6rem] font-bold"><MessageCircleIcon /> {t.replyCount} {t.replyCount === 1 ? 'reply' : 'replies'}</span>
+                  </div>
+                  {editing?.id === t.id ? (
+                    <form onSubmit={(e) => { e.preventDefault(); void patch(t.id, { title: editing.title, body: editing.body }, 'Thread updated'); }} className="mt-3 space-y-2.5">
+                      <input value={editing.title} onChange={(e) => setEditing({ ...editing, title: e.target.value })} required minLength={4} maxLength={120} className={inputCls + ' w-full font-semibold'} aria-label="Thread title" />
+                      <textarea value={editing.body} onChange={(e) => setEditing({ ...editing, body: e.target.value })} rows={4} maxLength={5000} className={inputCls + ' w-full leading-relaxed'} aria-label="Thread text" />
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button type="submit" disabled={busy === t.id} className="signal-gradient inline-flex items-center gap-1.5 rounded-control px-4 py-2 text-xs font-extrabold text-primary-foreground shadow-glow disabled:opacity-60">{busy === t.id ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <Save className="size-3.5" aria-hidden />} Save changes</button>
+                        <button type="button" onClick={() => setEditing(null)} className="rounded-control border border-line px-3 py-2 text-xs font-semibold text-foreground-muted hover:text-foreground">Cancel</button>
+                        <span className="text-[0.68rem] text-foreground-subtle">Changes appear on the public thread immediately.</span>
+                      </div>
+                    </form>
+                  ) : (
+                    <>
+                      <Link href={`/threads/${t.id}`} className="mt-1.5 block font-display text-lg font-extrabold leading-tight tracking-[-0.02em] transition-colors hover:text-primary">{t.title}</Link>
+                      <p className="mt-1 line-clamp-2 whitespace-pre-line text-sm leading-relaxed text-foreground-muted">{t.body}</p>
+                    </>
+                  )}
                 </div>
               </div>
+              {editing?.id !== t.id ? (
+                <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-line/60 pt-3">
+                  <button type="button" disabled={busy === t.id} onClick={() => setEditing({ id: t.id, title: t.title, body: t.body })} className="inline-flex items-center gap-1 rounded-pill border border-line px-2.5 py-1 text-[0.66rem] font-bold text-foreground-muted transition-colors hover:border-primary/60 hover:text-foreground disabled:opacity-50"><Pencil className="size-3" aria-hidden /> Edit</button>
+                  <button type="button" disabled={busy === t.id} onClick={() => void patch(t.id, { pinned: !t.pinnedAt }, t.pinnedAt ? 'Thread unpinned' : 'Thread pinned to the top')} className={cn('inline-flex items-center gap-1 rounded-pill border px-2.5 py-1 text-[0.66rem] font-bold transition-colors disabled:opacity-50', t.pinnedAt ? 'border-brass/50 bg-brass/10 text-brass hover:bg-brass/15' : 'border-line text-foreground-muted hover:border-brass/60 hover:text-brass')}>{t.pinnedAt ? <PinOff className="size-3" aria-hidden /> : <Pin className="size-3" aria-hidden />} {t.pinnedAt ? 'Unpin' : 'Pin'}</button>
+                  <button type="button" disabled={busy === t.id} onClick={() => void patch(t.id, { status: t.status === 'published' ? 'hidden' : 'published' }, t.status === 'published' ? 'Thread hidden' : 'Thread published')} className="rounded-pill border border-line px-2.5 py-1 text-[0.66rem] font-bold text-foreground-muted transition-colors hover:border-primary/60 hover:text-foreground disabled:opacity-50">{t.status === 'published' ? 'Hide' : 'Publish'}</button>
+                  <Link href={`/threads/${t.id}`} className="inline-flex items-center gap-1 rounded-pill px-2.5 py-1 text-[0.66rem] font-bold text-foreground-subtle transition-colors hover:text-primary">Open <ExternalLink className="size-3" aria-hidden /></Link>
+                  <button type="button" disabled={busy === t.id} onClick={() => void remove(t)} aria-label={`Delete ${t.title}`} className="ml-auto inline-flex items-center gap-1 rounded-pill border border-danger/35 px-2.5 py-1 text-[0.66rem] font-bold text-danger transition-colors hover:bg-danger/10 disabled:opacity-50">{busy === t.id ? <Loader2 className="size-3 animate-spin" aria-hidden /> : <Trash2 className="size-3" aria-hidden />} Delete</button>
+                </div>
+              ) : null}
             </div>
           ))}
         </div>
       )}
     </div>
   );
+}
+
+function MessageCircleIcon() {
+  return <MessagesSquare className="size-3" aria-hidden />;
 }
 
 /* ---------------------------------- posts ---------------------------------- */
@@ -945,6 +991,7 @@ function UsersTab({ data, onRefresh, toast }: { data: AdminData; onRefresh: (sil
 
 function SettingsTab({ data, onRefresh, toast }: { data: AdminData; onRefresh: (silent?: boolean) => Promise<void>; toast: (k: 'ok' | 'err', t: string) => void }) {
   const [form, setForm] = useState<Record<string, string>>(data.settings);
+  useEffect(() => { setForm((f) => ({ ...f, ...data.settings })); }, [data.settings]);
   const [busy, setBusy] = useState(false);
   const [bgBusy, setBgBusy] = useState(false);
   const [bgProgress, setBgProgress] = useState<string | null>(null);
@@ -1136,10 +1183,10 @@ function SettingsTab({ data, onRefresh, toast }: { data: AdminData; onRefresh: (
 
       {/* ── Page copy ─────────────────────────────────────────────────────── */}
       <div className="panel rounded-card p-5">
-        <h3 className="inline-flex items-center gap-2 font-display text-lg font-extrabold"><ImageIcon className="size-4 text-brass" aria-hidden /> Gallery page copy</h3>
+        <h3 className="inline-flex items-center gap-2 font-display text-lg font-extrabold"><MessagesSquare className="size-4 text-brass" aria-hidden /> Threads page copy</h3>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
-          <label className="block"><span className="text-xs font-bold text-foreground-muted">Heading</span><input value={form.gallery_heading || ''} onChange={(e) => set('gallery_heading', e.target.value)} className="mt-1 w-full rounded-control border border-line bg-surface-sunken px-3 py-2 text-sm outline-none focus:border-primary/70" /></label>
-          <label className="block"><span className="text-xs font-bold text-foreground-muted">Subheading</span><input value={form.gallery_subheading || ''} onChange={(e) => set('gallery_subheading', e.target.value)} className="mt-1 w-full rounded-control border border-line bg-surface-sunken px-3 py-2 text-sm outline-none focus:border-primary/70" /></label>
+          <label className="block"><span className="text-xs font-bold text-foreground-muted">Heading</span><input value={form.threads_heading || ''} onChange={(e) => set('threads_heading', e.target.value)} placeholder="Threads" className="mt-1 w-full rounded-control border border-line bg-surface-sunken px-3 py-2 text-sm outline-none focus:border-primary/70" /></label>
+          <label className="block"><span className="text-xs font-bold text-foreground-muted">Subheading</span><input value={form.threads_subheading || ''} onChange={(e) => set('threads_subheading', e.target.value)} placeholder="Talk about what you are watching…" className="mt-1 w-full rounded-control border border-line bg-surface-sunken px-3 py-2 text-sm outline-none focus:border-primary/70" /></label>
         </div>
       </div>
 

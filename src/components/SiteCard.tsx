@@ -12,7 +12,7 @@ export function SiteCard({ site, index = 0 }: { site: SiteInfo; index?: number }
   return (
     <Link
       href={`/s/${site.id}`}
-      className="group/card card-lift relative flex min-h-[15.5rem] flex-col justify-between overflow-hidden rounded-card border border-line bg-surface p-5 sm:p-6"
+      className="group/card card-lift lux-card relative flex min-h-[15.5rem] flex-col justify-between overflow-hidden rounded-card border border-line bg-surface p-5 sm:p-6"
       style={{ ['--site-accent' as string]: site.accent, ['--site-accent-2' as string]: site.accent2 }}
     >
       <div

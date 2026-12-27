@@ -97,7 +97,9 @@ export function AuthScene({ host, line, children, className }: AuthSceneProps) {
       <div aria-hidden className="auth-stage" style={{ aspectRatio: `${h.aspect}`, ['--a' as string]: h.accent, ['--b' as string]: h.accent2 }}>
         <div className="auth-stage-inner">
           <div className="auth-aura" />
+          <div className="auth-poster" />
           <div className="auth-floor" />
+          <div className="auth-pedestal" />
           {EMBERS.map((e, i) => (
             <span key={i} className="auth-ember" style={{
               left: `${e.x}%`, width: `${e.s}px`, height: `${e.s}px`,
@@ -155,6 +157,8 @@ export function HostFooterBand() {
           className="footer-host-wrap pointer-events-none absolute bottom-0 right-0 z-0 h-[15rem] w-[min(62vw,20rem)] sm:relative sm:z-auto sm:h-[19rem] sm:w-[min(40vw,24rem)] lg:h-[21rem]"
           style={{ ['--a' as string]: h.accent, ['--b' as string]: h.accent2 }}
         >
+          <span className="footer-poster" />
+          <span className="footer-pedestal" />
           <span className="auth-aura auth-aura-soft" />
           <img src={h.src} alt="" draggable={false} loading="lazy" decoding="async" className="footer-host relative z-[2] h-full w-full object-contain object-bottom" />
           <span className="auth-glint" style={{ WebkitMaskImage: `url(${h.src})`, maskImage: `url(${h.src})` }} />

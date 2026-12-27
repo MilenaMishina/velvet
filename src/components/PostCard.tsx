@@ -29,7 +29,7 @@ export function PostCard({ post, priority, rank, size = 'default', unlocked }: P
 
   return (
     <article className="group/card relative flex min-w-0 flex-col gap-2">
-      <Link href={`/watch/${post.id}`} aria-label={post.title} className="relative block overflow-hidden rounded-card bg-surface-sunken ring-1 ring-white/[0.05] card-lift focus-visible:ring-2 focus-visible:ring-primary">
+      <Link href={`/watch/${post.id}`} aria-label={post.title} className="lux-card relative block overflow-hidden rounded-card bg-surface-sunken ring-1 ring-white/[0.05] card-lift focus-visible:ring-2 focus-visible:ring-primary">
         <div style={{ aspectRatio: String(aspect) }} className="relative w-full">
           {cover ? (
             <img
