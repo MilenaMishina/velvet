@@ -10,15 +10,17 @@ interface PaginationProps {
   basePath: string;
   /** Query params kept on every page link (sort, q, category…). */
   query?: Record<string, string | undefined>;
+  /** Optional #fragment to return to the list after a page change. */
+  anchor?: string;
   className?: string;
 }
 
-function hrefFor(basePath: string, query: Record<string, string | undefined>, page: number): string {
+function hrefFor(basePath: string, query: Record<string, string | undefined>, page: number, anchor?: string): string {
   const params = new URLSearchParams();
   for (const [k, v] of Object.entries(query)) if (v) params.set(k, v);
   if (page > 1) params.set('page', String(page));
   const qs = params.toString();
-  return `${basePath}${qs ? `?${qs}` : ''}`;
+  return `${basePath}${qs ? `?${qs}` : ''}${anchor ? `#${anchor}` : ''}`;
 }
 
 function pageItems(current: number, totalPages: number): Array<number | 'gap'> {
@@ -37,7 +39,7 @@ function pageItems(current: number, totalPages: number): Array<number | 'gap'> {
 }
 
 /** Numbered page navigation for catalogue pages (24 posts per page). */
-export function Pagination({ page, perPage, total, basePath, query = {}, className }: PaginationProps) {
+export function Pagination({ page, perPage, total, basePath, query = {}, anchor, className }: PaginationProps) {
   const totalPages = Math.max(1, Math.ceil(total / Math.max(1, perPage)));
   if (totalPages <= 1) return null;
   const current = Math.min(Math.max(1, page), totalPages);
@@ -49,7 +51,7 @@ export function Pagination({ page, perPage, total, basePath, query = {}, classNa
     <nav aria-label="Pagination" className={cn('flex flex-col items-center gap-3 pt-8', className)}>
       <div className="flex flex-wrap items-center justify-center gap-1.5">
         {current > 1 ? (
-          <Link href={hrefFor(basePath, query, current - 1)} aria-label="Previous page" className="inline-flex h-9 items-center gap-1 rounded-pill border border-line bg-surface/70 px-3.5 text-xs font-bold text-foreground-muted transition-colors hover:border-primary/60 hover:text-foreground">
+          <Link href={hrefFor(basePath, query, current - 1, anchor)} aria-label="Previous page" scroll className="inline-flex h-9 items-center gap-1 rounded-pill border border-line bg-surface/70 px-3.5 text-xs font-bold text-foreground-muted transition-colors hover:border-primary/60 hover:text-foreground">
             <ChevronLeft className="size-3.5" aria-hidden /> Prev
           </Link>
         ) : (
@@ -63,8 +65,9 @@ export function Pagination({ page, perPage, total, basePath, query = {}, classNa
         ) : (
           <Link
             key={item}
-            href={hrefFor(basePath, query, item)}
+            href={hrefFor(basePath, query, item, anchor)}
             aria-label={`Page ${item}`}
+            scroll
             aria-current={item === current ? 'page' : undefined}
             className={cn('grid h-9 min-w-9 place-items-center rounded-pill px-3 text-xs font-extrabold tabular-nums transition-colors', item === current ? 'signal-gradient text-primary-foreground shadow-glow' : 'border border-line bg-surface/70 text-foreground-muted hover:border-primary/60 hover:text-foreground')}
           >
@@ -73,7 +76,7 @@ export function Pagination({ page, perPage, total, basePath, query = {}, classNa
         ))}
 
         {current < totalPages ? (
-          <Link href={hrefFor(basePath, query, current + 1)} aria-label="Next page" className="inline-flex h-9 items-center gap-1 rounded-pill border border-line bg-surface/70 px-3.5 text-xs font-bold text-foreground-muted transition-colors hover:border-primary/60 hover:text-foreground">
+          <Link href={hrefFor(basePath, query, current + 1, anchor)} aria-label="Next page" scroll className="inline-flex h-9 items-center gap-1 rounded-pill border border-line bg-surface/70 px-3.5 text-xs font-bold text-foreground-muted transition-colors hover:border-primary/60 hover:text-foreground">
             Next <ChevronRight className="size-3.5" aria-hidden />
           </Link>
         ) : (

@@ -22,6 +22,10 @@ export interface PostMediaItem {
   durationSeconds: number | null;
 }
 
+export function isDirectVideoUrl(url: string): boolean {
+  return /\.(?:mp4|m4v|webm|mov)(?:[?#]|$)/i.test(url);
+}
+
 export interface ScrapedPostRecord {
   type?: string;
   url: string;
@@ -67,6 +71,7 @@ export function buildMedia(images: string[], embeds: string[]): PostMediaItem[] 
   const usedIds = new Set<string>();
   embeds.forEach((rawUrl, index) => {
     const uuid = embedUuid(rawUrl);
+    const direct = isDirectVideoUrl(rawUrl);
     const id = uuid ?? `ext-${shortHash(rawUrl)}`;
     if (usedIds.has(id)) return;
     usedIds.add(id);
@@ -77,9 +82,9 @@ export function buildMedia(images: string[], embeds: string[]): PostMediaItem[] 
     else if (images[index]) thumb = images[index]!;
     out.push({
       id,
-      kind: uuid ? 'video' : 'iframe',
+      kind: uuid || direct ? 'video' : 'iframe',
       embedUrl: rawUrl,
-      videoUrl: uuid ? `https://video.downloaddirect.xyz/${uuid}.mp4` : null,
+      videoUrl: uuid ? `https://video.downloaddirect.xyz/${uuid}.mp4` : direct ? rawUrl : null,
       host: hostOf(rawUrl),
       thumbnailUrl: thumb,
       durationSeconds: null,

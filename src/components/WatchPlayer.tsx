@@ -9,6 +9,7 @@ import type { PostMedia } from '@/lib/queries';
 import { cn } from '@/lib/utils';
 
 const VIEW_THRESHOLD_SECONDS = 5;
+const FRAME_VIEW_TICK_MS = 500;
 
 interface WatchPlayerProps {
   postId: string;
@@ -20,10 +21,24 @@ interface WatchPlayerProps {
   signedIn: boolean;
 }
 
+/** EroMe video files reject requests without their own Referer, so they go through /api/video. */
+function playbackUrl(url: string): string {
+  try {
+    const parsed = new URL(url);
+    if (/^v\d+\.erome\.com$/i.test(parsed.hostname)) return `/api/video?url=${encodeURIComponent(url)}`;
+    return url;
+  } catch {
+    return url;
+  }
+}
+
 /**
  * Player for one video, or a switchable list when the post holds several.
- * A view is recorded only after this video has actually played for 5 seconds
- * (accumulated), once per visitor per day server-side.
+ *
+ * A view is recorded only after five seconds of real watching:
+ *  - direct video: accumulated playback time while the video is playing;
+ *  - embedded frame: accumulated time while the frame is visible in the tab.
+ * The server counts one view per visitor per post per day.
  */
 export function WatchPlayer({ postId, media, initialMediaId, initialViews, initialLikes, initialLiked, signedIn }: WatchPlayerProps) {
   const startIdx = Math.max(0, media.findIndex((m) => m.id === initialMediaId));
@@ -32,59 +47,107 @@ export function WatchPlayer({ postId, media, initialMediaId, initialViews, initi
   const [views, setViews] = useState(initialViews);
   const [viewCounted, setViewCounted] = useState(false);
   const watchedRef = useRef(0);
-  const countingRef = useRef(false);
+  const countedRef = useRef(false);
+  const frameRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
   const sendView = useCallback(async () => {
-    if (countingRef.current) return;
-    countingRef.current = true;
+    if (countedRef.current) return;
+    countedRef.current = true;
     try {
       const res = await fetch('/api/views', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ postId }), keepalive: true,
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ postId }),
+        keepalive: true,
       });
       if (res.ok) {
-        const j = await res.json();
+        const j = await res.json().catch(() => null);
         if (typeof j?.data?.views === 'number') setViews(j.data.views);
         setViewCounted(true);
+      } else {
+        // Let a later attempt retry if the request was rejected (for example offline).
+        window.setTimeout(() => { countedRef.current = false; }, 8000);
       }
-    } catch { /* best effort */ } finally { setTimeout(() => { countingRef.current = false; }, 4000); }
+    } catch {
+      window.setTimeout(() => { countedRef.current = false; }, 8000);
+    }
   }, [postId]);
 
-  // Accumulate played time while the video is playing; fire at 5s.
+  // Count real watch time for direct videos, and visible time for embedded frames.
   useEffect(() => {
-    const v = videoRef.current;
-    if (!v) return;
-    let last = 0;
-    const onPlay = () => { last = v.currentTime; };
-    const iv = setInterval(() => {
-      if (!v.paused && !v.ended && v.readyState >= 2) {
+    watchedRef.current = 0;
+    if (!current) return;
+
+    if (current.kind === 'video' && current.videoUrl) {
+      const v = videoRef.current;
+      if (!v) return;
+      let last = v.currentTime;
+      const resetClock = () => { last = v.currentTime; };
+      const onTimeUpdate = () => {
+        if (v.paused || v.ended) { last = v.currentTime; return; }
         const dt = v.currentTime - last;
         last = v.currentTime;
         if (dt > 0 && dt < 2.5) watchedRef.current += dt;
         if (watchedRef.current >= VIEW_THRESHOLD_SECONDS) void sendView();
-      } else {
-        last = v.currentTime;
-      }
-    }, 500);
-    return () => clearInterval(iv);
-  }, [sendView, idx]);
+      };
+      v.addEventListener('play', resetClock);
+      v.addEventListener('seeking', resetClock);
+      v.addEventListener('seeked', resetClock);
+      v.addEventListener('timeupdate', onTimeUpdate);
+      return () => {
+        v.removeEventListener('play', resetClock);
+        v.removeEventListener('seeking', resetClock);
+        v.removeEventListener('seeked', resetClock);
+        v.removeEventListener('timeupdate', onTimeUpdate);
+      };
+    }
 
-  // Reset watch accumulator when switching videos.
-  useEffect(() => { watchedRef.current = 0; }, [idx]);
-
+    if (current.kind === 'iframe') {
+      const el = frameRef.current;
+      if (!el) return;
+      let visible = false;
+      let last = performance.now();
+      const io = new IntersectionObserver(
+        (entries) => {
+          const entry = entries[0];
+          visible = Boolean(entry && entry.isIntersecting && entry.intersectionRatio >= 0.5);
+          last = performance.now();
+        },
+        { threshold: [0, 0.5, 1] },
+      );
+      io.observe(el);
+      const iv = window.setInterval(() => {
+        const now = performance.now();
+        const dt = Math.min(1000, Math.max(0, now - last));
+        last = now;
+        if (visible && document.visibilityState === 'visible') {
+          watchedRef.current += dt / 1000;
+          if (watchedRef.current >= VIEW_THRESHOLD_SECONDS) void sendView();
+        }
+      }, FRAME_VIEW_TICK_MS);
+      return () => {
+        io.disconnect();
+        window.clearInterval(iv);
+      };
+    }
+  }, [current, idx, sendView]);
 
   if (!current) {
     return <div className="grid aspect-video w-full place-items-center rounded-card border border-line bg-surface text-sm text-foreground-subtle">No playable media found for this post.</div>;
   }
 
+  const isDirectVideo = current.kind === 'video' && Boolean(current.videoUrl);
+  const sourceUrl = isDirectVideo ? playbackUrl(current.videoUrl as string) : '';
+
   return (
     <div className="space-y-4">
-      <div className="relative overflow-hidden rounded-card border border-line bg-black">
-        {current.kind === 'video' && current.videoUrl ? (
+      <div ref={frameRef} className="relative overflow-hidden rounded-card border border-line bg-black">
+        {isDirectVideo ? (
           <video
             ref={videoRef}
             key={current.id}
-            src={current.videoUrl}
+            src={sourceUrl}
             poster={current.thumbnailUrl || undefined}
             controls
             playsInline
@@ -96,13 +159,15 @@ export function WatchPlayer({ postId, media, initialMediaId, initialViews, initi
             key={current.id}
             src={current.embedUrl}
             title="Embedded video player"
+            allow="autoplay; fullscreen; picture-in-picture"
             allowFullScreen
             scrolling="no"
+            loading="lazy"
             className="aspect-video w-full border-0 bg-black"
             referrerPolicy="strict-origin-when-cross-origin"
           />
         )}
-        {current.kind === 'video' && !viewCounted ? (
+        {!viewCounted ? (
           <span className="pointer-events-none absolute right-3 top-3 inline-flex items-center gap-1.5 rounded-pill bg-black/70 px-2.5 py-1 text-[0.66rem] font-semibold text-white/85 backdrop-blur-sm">
             <Play className="size-3" aria-hidden /> {VIEW_THRESHOLD_SECONDS}s counts as a view
           </span>

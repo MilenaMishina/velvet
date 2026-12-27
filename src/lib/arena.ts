@@ -1,20 +1,30 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import type { PoolClient } from 'pg';
 
-import { ensureSchema, query, tx } from '@/lib/db';
+import { ensureSchema, getSettings, query, tx } from '@/lib/db';
 import {
   ARENA_BOTS,
   ARENA_DURATION_MS,
+  ARENA_GAME_DUEL,
   ARENA_INTRO_MS,
+  ARENA_LEADERBOARD_SETTING,
   ARENA_QUEUE_STALE_MS,
   ARENA_RECENT_MATCH_MS,
   ARENA_SEARCH_MS,
+  ARENA_WEEKLY_REWARDS,
   arenaScoreCap,
+  arenaWeekKey,
+  arenaWeekStart,
   botScoreAt,
   type ArenaLeaderEntry,
+  type ArenaLeaderboardData,
   type ArenaMatchView,
   type ArenaMode,
+  type ArenaScoreInput,
   type ArenaSide,
+  type ArenaWeeklyBoard,
+  type ArenaWeeklyEntry,
+  type ArenaWeeklyWinner,
 } from '@/lib/arena-shared';
 
 interface MatchRow {
@@ -194,6 +204,109 @@ async function recordResult(
   );
 }
 
+/* ------------------------------------------------------------------------- *
+ * Shared arena score ledger + weekly leaderboard
+ *
+ * Every finished game writes its score through arenaRecordScoreTx(). Jiggle
+ * Duel adds 'jiggle-duel' rows; future games add rows with their own game id,
+ * and the weekly board simply sums every game by player.
+ * ------------------------------------------------------------------------- */
+
+/** Insert one score row inside an open transaction (no-op for zero scores). */
+export async function arenaRecordScoreTx(c: PoolClient, input: ArenaScoreInput): Promise<boolean> {
+  const userId = String(input.userId || '').trim();
+  const game = String(input.game || '').trim().slice(0, 40);
+  const sourceId = String(input.sourceId || '').trim().slice(0, 120);
+  const score = Math.max(0, Math.round(Number(input.score) || 0));
+  if (!userId || !game || !sourceId || score <= 0) return false;
+  const playedAt = input.playedAt != null ? new Date(input.playedAt) : new Date();
+  const when = Number.isFinite(playedAt.getTime()) ? playedAt : new Date();
+  const week = arenaWeekKey(when);
+  const res = await c.query(
+    `INSERT INTO arena_score_events (user_id, game, source_id, score, played_at, week_start)
+     VALUES ($1, $2, $3, $4, $5, $6::date)
+     ON CONFLICT (game, source_id, user_id) DO NOTHING
+     RETURNING id`,
+    [userId, game, sourceId, score, when.toISOString(), week],
+  );
+  return Boolean(res.rows[0]);
+}
+
+/** Record a finished game score for any arena game. Opens its own transaction. */
+export async function arenaRecordScore(input: ArenaScoreInput): Promise<boolean> {
+  await ensureSchema();
+  return tx((c) => arenaRecordScoreTx(c, input));
+}
+
+/** Settle the closed week that starts on `weekStart` (YYYY-MM-DD). Idempotent. Returns rows paid. */
+async function settleWeek(weekStartKey: string): Promise<number> {
+  return tx(async (c) => {
+    await c.query(`SELECT pg_advisory_xact_lock(hashtext('velvet_arena_payout'))`);
+    const already = await c.query<{ n: number }>(`SELECT COUNT(*)::int AS n FROM arena_weekly_payouts WHERE week_start = $1::date`, [weekStartKey]);
+    if (Number(already.rows[0]?.n ?? 0) > 0) return 0;
+    const top = await c.query<{ user_id: string; score: number }>(
+      `SELECT user_id, SUM(score)::int AS score
+       FROM arena_score_events
+       WHERE week_start = $1::date
+       GROUP BY user_id
+       HAVING SUM(score) > 0
+       ORDER BY SUM(score) DESC, MAX(score) DESC, MIN(played_at) ASC, user_id ASC
+       LIMIT 3`,
+      [weekStartKey],
+    );
+    let paid = 0;
+    for (let i = 0; i < top.rows.length; i++) {
+      const row = top.rows[i]!;
+      const rank = i + 1;
+      const reward = Number(ARENA_WEEKLY_REWARDS[i] ?? 0);
+      if (reward <= 0) continue;
+      const inserted = await c.query(
+        `INSERT INTO arena_weekly_payouts (week_start, user_id, rank, score, kisses)
+         VALUES ($1::date, $2, $3, $4, $5)
+         ON CONFLICT DO NOTHING RETURNING user_id`,
+        [weekStartKey, row.user_id, rank, Number(row.score) || 0, reward],
+      );
+      if (!inserted.rows[0]) continue;
+      const credited = await c.query<{ id: string }>(
+        `UPDATE users SET kisses = kisses + $2, updated_at = NOW() WHERE id = $1 RETURNING id`,
+        [row.user_id, reward],
+      );
+      if (!credited.rows[0]) continue;
+      await c.query(
+        `INSERT INTO kiss_ledger (user_id, delta, reason) VALUES ($1, $2, $3)`,
+        [row.user_id, reward, `Arena weekly #${rank} reward · week of ${weekStartKey}`],
+      );
+      paid++;
+    }
+    return paid;
+  });
+}
+
+/**
+ * Pay every closed week that has scores and no payout yet. Runs lazily on
+ * arena/leaderboard reads and from the scheduler tick, so the Monday payout
+ * happens even when the first visitor arrives days later. Safe to call often.
+ */
+export async function settleClosedArenaWeeks(): Promise<Array<{ weekStart: string; paid: number }>> {
+  await ensureSchema();
+  const currentWeek = arenaWeekKey(new Date());
+  const weeks = await query<{ week_start: string }>(
+    `SELECT DISTINCT e.week_start::text AS week_start
+     FROM arena_score_events e
+     WHERE e.week_start < $1::date
+       AND NOT EXISTS (SELECT 1 FROM arena_weekly_payouts p WHERE p.week_start = e.week_start)
+     ORDER BY 1 ASC
+     LIMIT 26`,
+    [currentWeek],
+  );
+  const out: Array<{ weekStart: string; paid: number }> = [];
+  for (const row of weeks.rows) {
+    const paid = await settleWeek(row.week_start);
+    if (paid > 0) out.push({ weekStart: row.week_start, paid });
+  }
+  return out;
+}
+
 async function finalizeLocked(c: PoolClient, row: MatchRow): Promise<MatchRow> {
   const startsAt = toMs(row.starts_at);
   const endsAt = toMs(row.ends_at);
@@ -210,6 +323,11 @@ async function finalizeLocked(c: PoolClient, row: MatchRow): Promise<MatchRow> {
   const out = upd.rows[0];
   await recordResult(c, row.p1_user_id, row.p1_name, p1Score, winner === 1, winner === 0);
   if (row.mode === 'pvp') await recordResult(c, row.p2_user_id, row.p2_name, p2Score, winner === 2, winner === 0);
+  // Every signed-in player's score goes into the shared weekly ledger, keyed by
+  // the match end time so a round always belongs to the week it finished in.
+  const playedAt = new Date(endsAt);
+  if (row.p1_user_id) await arenaRecordScoreTx(c, { game: ARENA_GAME_DUEL, sourceId: row.id, userId: row.p1_user_id, score: p1Score, playedAt });
+  if (row.mode === 'pvp' && row.p2_user_id) await arenaRecordScoreTx(c, { game: ARENA_GAME_DUEL, sourceId: row.id, userId: row.p2_user_id, score: p2Score, playedAt });
   return out;
 }
 
@@ -374,10 +492,137 @@ function toEntry(row: PlayerRow): ArenaLeaderEntry {
   };
 }
 
-export async function arenaLeaderboard(limit = 10): Promise<{ top: ArenaLeaderEntry[]; online: number }> {
+async function loadWeeklyBoard(viewerId?: string): Promise<ArenaWeeklyBoard> {
+  const start = arenaWeekStart(new Date());
+  const weekKey = start.toISOString().slice(0, 10);
+  const weekEndsAt = new Date(start.getTime() + 7 * 24 * 3600 * 1000).getTime();
+  const cap = 10;
+  const [topRes, meRes, lastWeekKeyRes] = await Promise.all([
+    query<{ user_id: string; display_name: string; score: number; matches: number }>(
+      `SELECT s.user_id,
+              COALESCE(NULLIF(MAX(ap.display_name), ''), NULLIF(MAX(u.display_name), ''), 'Player') AS display_name,
+              SUM(s.score)::int AS score,
+              COUNT(*)::int AS matches
+       FROM arena_score_events s
+       LEFT JOIN arena_players ap ON ap.user_id = s.user_id
+       LEFT JOIN users u ON u.id = s.user_id
+       WHERE s.week_start = $1::date
+       GROUP BY s.user_id
+       HAVING SUM(s.score) > 0
+       ORDER BY SUM(s.score) DESC, MAX(s.score) DESC, MIN(s.played_at) ASC, s.user_id ASC
+       LIMIT $2`,
+      [weekKey, cap],
+    ),
+    viewerId
+      ? query<{ rank: number; user_id: string; display_name: string; score: number; matches: number }>(
+        `WITH totals AS (
+           SELECT s.user_id,
+                  COALESCE(NULLIF(MAX(ap.display_name), ''), NULLIF(MAX(u.display_name), ''), 'Player') AS display_name,
+                  SUM(s.score)::int AS score,
+                  COUNT(*)::int AS matches,
+                  MAX(s.score)::int AS best,
+                  MIN(s.played_at) AS first_played
+           FROM arena_score_events s
+           LEFT JOIN arena_players ap ON ap.user_id = s.user_id
+           LEFT JOIN users u ON u.id = s.user_id
+           WHERE s.week_start = $1::date
+           GROUP BY s.user_id
+           HAVING SUM(s.score) > 0
+         ), ranked AS (
+           SELECT ROW_NUMBER() OVER (ORDER BY score DESC, best DESC, first_played ASC, user_id ASC)::int AS rank,
+                  user_id, display_name, score, matches
+           FROM totals
+         )
+         SELECT rank, user_id, display_name, score, matches FROM ranked WHERE user_id = $2 LIMIT 1`,
+        [weekKey, viewerId],
+      )
+      : Promise.resolve({ rows: [] as Array<{ rank: number; user_id: string; display_name: string; score: number; matches: number }> }),
+    query<{ week_start: string }>(
+      `SELECT week_start::text AS week_start FROM arena_weekly_payouts
+       WHERE week_start < $1::date ORDER BY week_start DESC LIMIT 1`,
+      [weekKey],
+    ),
+  ]);
+
+  const top: ArenaWeeklyEntry[] = topRes.rows.map((r, i) => ({
+    rank: i + 1,
+    userId: r.user_id,
+    displayName: cleanName(r.display_name, 'Player'),
+    score: Number(r.score) || 0,
+    matches: Number(r.matches) || 0,
+    isMe: Boolean(viewerId && r.user_id === viewerId),
+  }));
+  const meRow = meRes.rows[0];
+  const me: ArenaWeeklyEntry | null = meRow
+    ? {
+      rank: Number(meRow.rank) || 0,
+      userId: meRow.user_id,
+      displayName: cleanName(meRow.display_name, 'Player'),
+      score: Number(meRow.score) || 0,
+      matches: Number(meRow.matches) || 0,
+      isMe: true,
+    }
+    : null;
+
+  let lastWeek: ArenaWeeklyBoard['lastWeek'] = null;
+  const lastKey = lastWeekKeyRes.rows[0]?.week_start;
+  if (lastKey) {
+    const winnersRes = await query<{ rank: number; user_id: string; display_name: string; score: number; kisses: number }>(
+      `SELECT p.rank, p.user_id, COALESCE(NULLIF(ap.display_name, ''), NULLIF(u.display_name, ''), 'Player') AS display_name, p.score, p.kisses
+       FROM arena_weekly_payouts p
+       LEFT JOIN arena_players ap ON ap.user_id = p.user_id
+       LEFT JOIN users u ON u.id = p.user_id
+       WHERE p.week_start = $1::date
+       ORDER BY p.rank ASC`,
+      [lastKey],
+    );
+    const winners: ArenaWeeklyWinner[] = winnersRes.rows.map((r) => ({
+      rank: Number(r.rank) || 0,
+      userId: r.user_id,
+      displayName: cleanName(r.display_name, 'Player'),
+      score: Number(r.score) || 0,
+      kisses: Number(r.kisses) || 0,
+    }));
+    if (winners.length) lastWeek = { weekStart: lastKey, winners };
+  }
+
+  return {
+    weekStart: weekKey,
+    weekEndsAt,
+    nextPayoutAt: weekEndsAt,
+    rewards: [...ARENA_WEEKLY_REWARDS],
+    top,
+    me,
+    lastWeek,
+  };
+}
+
+export async function arenaLeaderboard(limit = 10, viewerId?: string): Promise<ArenaLeaderboardData> {
   await ensureSchema();
+  await settleClosedArenaWeeks();
   const cap = Math.max(1, Math.min(25, Math.floor(limit)));
-  const [rows, onlineRes] = await Promise.all([
+  const settings = await getSettings();
+  const enabled = settings[ARENA_LEADERBOARD_SETTING] !== '0';
+  const onlineRes = await query<{ n: number }>(
+    `SELECT COUNT(*)::int AS n FROM arena_queue WHERE last_seen > NOW() - ($1 * INTERVAL '1 millisecond')`,
+    [ARENA_QUEUE_STALE_MS],
+  );
+  const online = Number(onlineRes.rows[0]?.n ?? 0);
+
+  if (!enabled) {
+    const start = arenaWeekStart(new Date());
+    const weekKey = start.toISOString().slice(0, 10);
+    const weekEndsAt = new Date(start.getTime() + 7 * 24 * 3600 * 1000).getTime();
+    return {
+      enabled: false,
+      top: [],
+      me: null,
+      online,
+      weekly: { weekStart: weekKey, weekEndsAt, nextPayoutAt: weekEndsAt, rewards: [...ARENA_WEEKLY_REWARDS], top: [], me: null, lastWeek: null },
+    };
+  }
+
+  const [rows, weekly, me] = await Promise.all([
     query<PlayerRow>(
       `SELECT * FROM arena_players
        WHERE wins > 0 OR matches > 0
@@ -385,12 +630,10 @@ export async function arenaLeaderboard(limit = 10): Promise<{ top: ArenaLeaderEn
        LIMIT $1`,
       [cap],
     ),
-    query<{ n: number }>(
-      `SELECT COUNT(*)::int AS n FROM arena_queue WHERE last_seen > NOW() - ($1 * INTERVAL '1 millisecond')`,
-      [ARENA_QUEUE_STALE_MS],
-    ),
+    loadWeeklyBoard(viewerId),
+    viewerId ? arenaUserStats(viewerId) : Promise.resolve(null),
   ]);
-  return { top: rows.rows.map(toEntry), online: Number(onlineRes.rows[0]?.n ?? 0) };
+  return { enabled: true, top: rows.rows.map(toEntry), me, online, weekly };
 }
 
 export async function arenaUserStats(userId: string): Promise<ArenaLeaderEntry | null> {

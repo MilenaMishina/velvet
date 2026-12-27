@@ -16,7 +16,8 @@ export async function POST(request: NextRequest) {
   if (!postId) return NextResponse.json({ error: 'postId required' }, { status: 400 });
   try {
     const result = await toggleLike(postId, user.id);
-    return NextResponse.json({ data: result }, { headers: { 'Cache-Control': 'no-store' } });
+    if (!result.found) return NextResponse.json({ error: 'Post not found.' }, { status: 404, headers: { 'Cache-Control': 'no-store' } });
+    return NextResponse.json({ data: { liked: result.liked, likes: result.likes } }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
     console.error('[api/likes]', error);
     return NextResponse.json({ error: 'Could not save your like.' }, { status: 500 });

@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils';
  * Scroll-reveal wrapper: children fade+rise in the first time they enter the
  * viewport (IntersectionObserver, no dependency). `delay` staggers siblings.
  */
-export function Reveal({ children, className, delay = 0, as: Tag = 'div' }: { children: React.ReactNode; className?: string; delay?: number; as?: 'div' | 'section' | 'li' | 'article' }) {
+export function Reveal({ children, className, delay = 0, as: Tag = 'div', id }: { children: React.ReactNode; className?: string; delay?: number; as?: 'div' | 'section' | 'li' | 'article'; id?: string }) {
   const ref = useRef<HTMLElement | null>(null);
   useEffect(() => {
     const el = ref.current;
@@ -25,7 +25,7 @@ export function Reveal({ children, className, delay = 0, as: Tag = 'div' }: { ch
     return () => io.disconnect();
   }, []);
   return (
-    <Tag ref={ref as never} className={cn('reveal', className)} style={delay ? { transitionDelay: `${delay}ms` } : undefined}>
+    <Tag id={id} ref={ref as never} className={cn('reveal', className)} style={delay ? { transitionDelay: `${delay}ms` } : undefined}>
       {children}
     </Tag>
   );

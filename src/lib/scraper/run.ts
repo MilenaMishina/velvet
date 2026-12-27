@@ -2,6 +2,7 @@ import { query, one, tx, getSettings } from '@/lib/db';
 import { ensureSites } from '@/lib/scraper/sites';
 import { runBrowserJob, ScraperError, type JobItem } from '@/lib/scraper/client';
 import { applyPostRecords, type ScrapedPostRecord, postIdFor } from '@/lib/scraper/ingest';
+import { cloudAdapterOf, runCloudAdapter } from '@/lib/scraper/adapters';
 
 /**
  * Scrape orchestrator — runs one pass over every enabled site:
@@ -23,7 +24,7 @@ export interface SiteRow {
   name: string;
   base_url: string;
   enabled: boolean;
-  scrape_config: { sitemap?: string; listingPattern?: string; listingPages?: number };
+  scrape_config: { sitemap?: string; listingPattern?: string; listingPages?: number; adapter?: string };
 }
 
 export function isScrapeRunning(): boolean {
@@ -127,6 +128,33 @@ export async function runScrape(options: { trigger?: string; siteIds?: string[];
       const stats = { discovered: 0, fetched: 0, added: 0, updated: 0, unchanged: 0, errors: 0 };
       perSite[site.id] = stats;
 
+      // Newer houses use a dedicated Browserless cloud adapter (stealth browser,
+      // per-site sitemap / API / listing logic). No local network access is used.
+      if (cloudAdapterOf(site)) {
+        try {
+          const limit = Math.max(batchSize, 240);
+          const out = await runCloudAdapter(site, { pages, limit, maxAlbums: Math.min(limit, Math.max(pages * 10, 24)) });
+          if (out.keyLabel) keysUsed.add(out.keyLabel);
+          const applied = await applyPostRecords(site.id, out.records);
+          stats.discovered = out.scanned;
+          stats.fetched = out.records.length;
+          stats.added = applied.added;
+          stats.updated = applied.updated;
+          stats.unchanged = applied.unchanged;
+          stats.errors += out.errors;
+          totals.fetched += out.records.length;
+          totals.added += applied.added;
+          totals.updated += applied.updated;
+          totals.errors += stats.errors;
+        } catch (error) {
+          stats.errors++;
+          totals.errors++;
+          console.error(`[scraper] ${site.id} adapter failed:`, error instanceof Error ? error.message : error);
+        }
+        await query(`UPDATE sites SET last_scraped_at = NOW(), updated_at = NOW() WHERE id = $1`, [site.id]);
+        continue;
+      }
+
       // 1) listing pages + sitemap → candidate post URLs not in the DB yet
       let candidates: string[] = [];
       try {
@@ -182,6 +210,14 @@ export function startScheduler(): void {
     try {
       // Close out runs orphaned by a crash/restart so they cannot block the schedule.
       await query(`UPDATE scrape_runs SET status = 'interrupted', finished_at = COALESCE(finished_at, NOW()) WHERE status = 'running' AND started_at < NOW() - INTERVAL '20 minutes'`);
+      // Weekly Arena payouts: idempotent, also triggered lazily by arena reads.
+      try {
+        const { settleClosedArenaWeeks } = await import('@/lib/arena');
+        const settled = await settleClosedArenaWeeks();
+        if (settled.length) console.log('[scheduler] arena weekly payouts:', JSON.stringify(settled));
+      } catch (error) {
+        console.warn('[scheduler] arena settlement failed:', error instanceof Error ? error.message : error);
+      }
       const settings = await getSettings();
       if (settings.auto_scrape_enabled === '0') return;
       const hours = Math.max(1, Number(settings.scrape_interval_hours) || 24);

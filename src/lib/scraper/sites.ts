@@ -14,6 +14,8 @@ export interface SiteScrapeConfig {
   listingPages?: number;   // how many listing pages to refresh each run
   postPattern?: string;    // regex-ish description only, for docs
   hasFeeds?: boolean;
+  /** Newer houses run through their own Browserless cloud adapter. */
+  adapter?: 'sheeshfans' | 'enfcmnf' | 'erome';
 }
 
 export interface SiteSeed {
@@ -58,6 +60,48 @@ export const SITE_SEEDS: SiteSeed[] = [
     position: 2,
     aspectRatio: 0.61,
     scrapeConfig: { sitemap: '/sitemap.xml', listingPattern: '/page/{n}', listingPages: 3 },
+  },
+  {
+    id: 'sheeshfans',
+    name: 'SheeshFans',
+    domain: 'sheeshfans.com',
+    baseUrl: 'https://sheeshfans.com',
+    tagline: 'OnlyFans leaks, viral clips and creator drops',
+    description:
+      'SheeshFans — the fast-growing tube for OnlyFans leaks, TikTok nudes and viral clips. Every video page carries its title, poster, tags and in-site player.',
+    accent: '#FF4F8B',
+    accent2: '#FFC857',
+    position: 3,
+    aspectRatio: 0.75,
+    scrapeConfig: { adapter: 'sheeshfans', sitemap: '/sitemap.xml', listingPages: 3 },
+  },
+  {
+    id: 'enfcmnf',
+    name: 'ENF CMNF',
+    domain: 'enf-cmnf.cc',
+    baseUrl: 'https://enf-cmnf.cc',
+    tagline: 'Embarrassment and forced nudity fantasy clips',
+    description:
+      'The ENF / CMNF fantasy blog — embarrassment, forced nudity and public exposure scenes. Only posts that carry a video are indexed; text-only stories stay on the blog.',
+    accent: '#9B6DFF',
+    accent2: '#5AC8FA',
+    position: 4,
+    aspectRatio: 0.75,
+    scrapeConfig: { adapter: 'enfcmnf', listingPages: 3 },
+  },
+  {
+    id: 'erome',
+    name: 'EroMe',
+    domain: 'erome.com',
+    baseUrl: 'https://www.erome.com',
+    tagline: 'Amateur video albums shared by the community',
+    description:
+      'EroMe is a huge community library of amateur porn videos and photo sets. Velvet indexes the albums that contain video, with every clip and extra photo on the post page.',
+    accent: '#38BDF8',
+    accent2: '#818CF8',
+    position: 5,
+    aspectRatio: 0.75,
+    scrapeConfig: { adapter: 'erome', listingPages: 3 },
   },
 ];
 

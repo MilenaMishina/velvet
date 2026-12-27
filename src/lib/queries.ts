@@ -1,5 +1,5 @@
 import { ensureBooted } from '@/lib/boot';
-import { cached, many, one, query } from '@/lib/db';
+import { cached, invalidateCaches, many, one, query, tx } from '@/lib/db';
 import { ensureSites } from '@/lib/scraper/sites';
 
 export interface SiteInfo {
@@ -307,7 +307,6 @@ export async function getPinned(limit = 6): Promise<PostCard[]> {
 export interface HomeData {
   sites: SiteInfo[];
   trending: PostCard[];
-  newest: PostCard[];
   pinned: PostCard[];
   stats: { posts: number; videos: number; sites: number; today: number };
 }
@@ -315,10 +314,9 @@ export interface HomeData {
 export async function getHomeData(): Promise<HomeData> {
   await ensureBooted();
   return cached('home-data', 25_000, async () => {
-    const [sites, trending, newest, pinned, statRow] = await Promise.all([
+    const [sites, trending, pinned, statRow] = await Promise.all([
       listSitesWithCounts(),
       listPosts({ sort: 'trending', perPage: 10, page: 1 }),
-      listPosts({ sort: 'newest', perPage: 18, page: 1, excludePinned: true }),
       getPinned(6),
       one<{ posts: number; videos: number; today: number }>(`
         SELECT COUNT(*)::int AS posts, COALESCE(SUM(GREATEST(media_count, 1)), 0)::int AS videos,
@@ -328,7 +326,6 @@ export async function getHomeData(): Promise<HomeData> {
     return {
       sites,
       trending: trending.items,
-      newest: newest.items,
       pinned,
       stats: { posts: statRow?.posts ?? 0, videos: statRow?.videos ?? 0, sites: sites.filter((s) => s.enabled).length, today: statRow?.today ?? 0 },
     };
@@ -405,29 +402,43 @@ export async function getThread(id: string): Promise<{ thread: ThreadItem; repli
   });
 }
 
-/** Count a view once the player has been watched for >= 5 seconds (called from the view beacon). */
-export async function recordView(postId: string, viewerKey: string): Promise<{ counted: boolean; views: number }> {
-  const r = await one<{ post_id: string }>(
-    `INSERT INTO post_views (post_id, viewer_key) VALUES ($1, $2)
-     ON CONFLICT (post_id, viewer_key, day) DO NOTHING RETURNING post_id`, [postId, viewerKey]);
-  if (r) {
-    const updated = await one<{ views: number }>(`UPDATE posts SET views = views + 1 WHERE id = $1 RETURNING views`, [postId]);
-    return { counted: true, views: updated?.views ?? 0 };
-  }
-  const cur = await one<{ views: number }>(`SELECT views FROM posts WHERE id = $1`, [postId]);
-  return { counted: false, views: cur?.views ?? 0 };
+/** Count a view once the player (video or embedded frame) has been watched for >= 5 seconds. */
+export async function recordView(postId: string, viewerKey: string): Promise<{ counted: boolean; views: number; found: boolean }> {
+  const result = await tx(async (c) => {
+    const post = await c.query<{ views: number }>(`SELECT views FROM posts WHERE id = $1 AND status = 'published' FOR UPDATE`, [postId]);
+    if (!post.rows[0]) return { counted: false, views: 0, found: false };
+    const inserted = await c.query<{ post_id: string }>(
+      `INSERT INTO post_views (post_id, viewer_key) VALUES ($1, $2)
+       ON CONFLICT (post_id, viewer_key, day) DO NOTHING RETURNING post_id`, [postId, viewerKey]);
+    if (!inserted.rows[0]) return { counted: false, views: Number(post.rows[0].views) || 0, found: true };
+    const updated = await c.query<{ views: number }>(`UPDATE posts SET views = views + 1 WHERE id = $1 RETURNING views`, [postId]);
+    return { counted: true, views: Number(updated.rows[0]?.views ?? 0), found: true };
+  });
+  // The watch page, cards and trending all cache their counts for a short time.
+  if (result.counted) invalidateCaches();
+  return result;
 }
 
-export async function toggleLike(postId: string, userId: string): Promise<{ liked: boolean; likes: number }> {
-  const existing = await one<{ post_id: string }>(`SELECT post_id FROM likes WHERE post_id = $1 AND user_id = $2`, [postId, userId]);
-  if (existing) {
-    await query(`DELETE FROM likes WHERE post_id = $1 AND user_id = $2`, [postId, userId]);
-    const r = await one<{ likes: number }>(`UPDATE posts SET likes = GREATEST(likes - 1, 0) WHERE id = $1 RETURNING likes`, [postId]);
-    return { liked: false, likes: r?.likes ?? 0 };
-  }
-  await query(`INSERT INTO likes (post_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [postId, userId]);
-  const r = await one<{ likes: number }>(`UPDATE posts SET likes = likes + 1 WHERE id = $1 RETURNING likes`, [postId]);
-  return { liked: true, likes: r?.likes ?? 0 };
+export async function toggleLike(postId: string, userId: string): Promise<{ liked: boolean; likes: number; found: boolean }> {
+  const result = await tx(async (c) => {
+    const post = await c.query<{ id: string }>(`SELECT id FROM posts WHERE id = $1 AND status = 'published' FOR UPDATE`, [postId]);
+    if (!post.rows[0]) return { liked: false, likes: 0, found: false };
+    const existing = await c.query<{ post_id: string }>(`SELECT post_id FROM likes WHERE post_id = $1 AND user_id = $2`, [postId, userId]);
+    let liked: boolean;
+    if (existing.rows[0]) {
+      await c.query(`DELETE FROM likes WHERE post_id = $1 AND user_id = $2`, [postId, userId]);
+      liked = false;
+    } else {
+      await c.query(`INSERT INTO likes (post_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [postId, userId]);
+      liked = true;
+    }
+    // Re-count from the likes table so the counter can never drift.
+    const updated = await c.query<{ likes: number }>(
+      `UPDATE posts SET likes = (SELECT COUNT(*)::int FROM likes WHERE post_id = $1) WHERE id = $1 RETURNING likes`, [postId]);
+    return { liked, likes: Number(updated.rows[0]?.likes ?? 0), found: true };
+  });
+  invalidateCaches();
+  return result;
 }
 
 export async function likedPostIds(userId: string): Promise<Set<string>> {

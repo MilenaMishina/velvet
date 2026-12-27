@@ -3,29 +3,79 @@ import Link from 'next/link';
 import { ArrowUpRight, Flame, MessagesSquare, Pin, Radio, Sparkles, TrendingUp } from 'lucide-react';
 
 import { HeroFX } from '@/components/HeroFX';
+import { Pagination } from '@/components/Pagination';
 import { PostCard } from '@/components/PostCard';
-import { PostFeed } from '@/components/PostFeed';
 import { RecentlyViewed } from '@/components/RecentlyViewed';
 import { Reveal } from '@/components/Reveal';
 import { SiteCard } from '@/components/SiteCard';
 import { getSettings } from '@/lib/db';
 import { formatCompactNumber } from '@/lib/format';
-import { getHomeData, listThreads } from '@/lib/queries';
+import { getHomeData, listPosts, listThreads } from '@/lib/queries';
+
+const HOME_PAGE_SIZE = 24;
 
 export const metadata: Metadata = {
   title: 'Velvet — every house, one index',
-  description: 'Browse the adult video houses Velvet indexes — DesiHub, DesiBabe and more, newest first.',
+  description: 'Browse the adult video houses Velvet indexes — DesiHub, DesiBabe, SheeshFans, ENF CMNF, EroMe and more, newest first.',
 };
 
 export const dynamic = 'force-dynamic';
 
-export default async function HomePage() {
-  const [data, threadsAll, settings] = await Promise.all([getHomeData(), listThreads(true).catch(() => []), getSettings()]);
+export default async function HomePage({ searchParams }: { searchParams: { page?: string } }) {
+  const requestedPage = Math.max(1, Number.parseInt(searchParams.page || '1', 10) || 1);
+  const [data, threadsAll, settings, firstPage] = await Promise.all([
+    getHomeData(),
+    listThreads(true).catch(() => []),
+    getSettings(),
+    listPosts({ sort: 'newest', page: requestedPage, perPage: HOME_PAGE_SIZE, excludePinned: true }),
+  ]);
+  const lastPage = Math.max(1, Math.ceil(firstPage.total / HOME_PAGE_SIZE));
+  const latest = requestedPage > lastPage && firstPage.total > 0
+    ? await listPosts({ sort: 'newest', page: lastPage, perPage: HOME_PAGE_SIZE, excludePinned: true })
+    : firstPage;
+  const totalPages = Math.max(1, Math.ceil(latest.total / HOME_PAGE_SIZE));
   const showHero = settings.hero_enabled !== '0';
   const threads = threadsAll.slice(0, 4);
   const trending = data.trending.slice(0, 10);
   const houses = data.sites.filter((s) => s.enabled);
   const featured = data.trending.slice(0, 1).map((p) => ({ id: p.id, title: p.title, thumb: p.media[0]?.thumbnailUrl || p.thumbnailUrl }));
+
+  // Older pages show only the numbered archive list — hero, houses and teasers stay on page 1.
+  if (latest.page > 1) {
+    return (
+      <div className="mx-auto max-w-[1720px] px-4 pt-8 sm:px-6 lg:px-8">
+        <section id="latest" aria-labelledby="latest-heading" className="scroll-mt-24">
+          <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <Link href="/#latest" scroll className="mb-4 inline-flex items-center gap-1.5 text-xs font-bold text-foreground-subtle transition-colors hover:text-primary">
+                <ArrowUpRight className="size-3.5 rotate-[-135deg]" aria-hidden /> Back to home
+              </Link>
+              <h1 id="latest-heading" className="inline-flex items-center gap-2 font-display text-3xl font-extrabold tracking-[-0.035em] sm:text-4xl">
+                <Flame className="size-6 text-primary" aria-hidden />
+                Fresh uploads
+              </h1>
+              <p className="mt-1.5 text-sm text-foreground-muted">
+                Page {latest.page} of {totalPages} · {HOME_PAGE_SIZE} per page · newest posts across every house.
+              </p>
+            </div>
+            <Link href="/#latest" scroll className="inline-flex items-center gap-1 rounded-pill border border-line px-3.5 py-1.5 text-xs font-bold text-foreground-muted transition-colors hover:border-primary/60 hover:text-primary">
+              Back to page 1
+            </Link>
+          </div>
+          {latest.items.length === 0 ? (
+            <p className="text-sm text-foreground-muted">No posts on this page.</p>
+          ) : (
+            <>
+              <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-4 lg:grid-cols-4 xl:grid-cols-5">
+                {latest.items.map((post) => <PostCard key={post.id} post={post} />)}
+              </div>
+              <Pagination page={latest.page} perPage={HOME_PAGE_SIZE} total={latest.total} basePath="/" anchor="latest" />
+            </>
+          )}
+        </section>
+      </div>
+    );
+  }
 
   return (
     <div>
@@ -176,22 +226,35 @@ export default async function HomePage() {
           </Link>
         </Reveal>
 
-        {/* ── Fresh uploads ──────────────────────────────────────────────────── */}
-        <Reveal as="section" aria-labelledby="latest-heading" className="mt-14">
-          <div className="mb-4 flex items-end justify-between gap-4">
+        {/* ── Fresh uploads (24 per page, no infinite scroll) ─────────────────── */}
+        <Reveal as="section" aria-labelledby="latest-heading" id="latest" className="mt-14 scroll-mt-24">
+          <div className="mb-4 flex flex-wrap items-end justify-between gap-4">
             <div>
               <h2 id="latest-heading" className="inline-flex items-center gap-2 font-display text-2xl font-extrabold tracking-[-0.03em] sm:text-3xl">
                 <Flame className="size-5 text-primary" aria-hidden />
                 Fresh uploads
               </h2>
-              <p className="mt-1 text-sm text-foreground-muted">{formatCompactNumber(data.stats.today)} new in the last 24h · newest posts across every house.</p>
+              <p className="mt-1 text-sm text-foreground-muted">
+                {formatCompactNumber(data.stats.today)} new in the last 24h · newest posts across every house
+                {totalPages > 1 ? <> · Page {latest.page} of {totalPages} · {HOME_PAGE_SIZE} per page</> : null}.
+              </p>
             </div>
+            {latest.page > 1 ? (
+              <Link href="/#latest" scroll className="inline-flex items-center gap-1 rounded-pill border border-line px-3.5 py-1.5 text-xs font-bold text-foreground-muted transition-colors hover:border-primary/60 hover:text-primary">
+                Back to page 1
+              </Link>
+            ) : null}
           </div>
-          <PostFeed
-            initial={{ items: data.newest, hasMore: data.stats.posts > data.newest.length, total: data.stats.posts, page: 1, perPage: 18 }}
-            query={{ sort: 'newest', perPage: 18 }}
-            empty={<p className="text-sm text-foreground-muted">Nothing indexed yet — run a scrape from the admin console.</p>}
-          />
+          {latest.items.length === 0 ? (
+            <p className="text-sm text-foreground-muted">Nothing indexed yet — run a scrape from the admin console.</p>
+          ) : (
+            <>
+              <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-4 lg:grid-cols-4 xl:grid-cols-5">
+                {latest.items.map((post, i) => <PostCard key={post.id} post={post} priority={latest.page === 1 && i < 5} />)}
+              </div>
+              <Pagination page={latest.page} perPage={HOME_PAGE_SIZE} total={latest.total} basePath="/" anchor="latest" />
+            </>
+          )}
         </Reveal>
       </div>
     </div>

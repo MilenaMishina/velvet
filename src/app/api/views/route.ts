@@ -25,8 +25,9 @@ export async function POST(request: NextRequest) {
     let visitor = request.cookies.get(COOKIE)?.value;
     if (!visitor) visitor = randomUUID();
     const result = await recordView(postId, visitor);
-    const response = NextResponse.json({ data: result }, { headers: { 'Cache-Control': 'no-store' } });
-    response.cookies.set(COOKIE, visitor, { httpOnly: true, sameSite: 'lax', maxAge: 365 * 24 * 3600, path: '/' });
+    if (!result.found) return NextResponse.json({ error: 'Post not found.' }, { status: 404, headers: { 'Cache-Control': 'no-store' } });
+    const response = NextResponse.json({ data: { counted: result.counted, views: result.views } }, { headers: { 'Cache-Control': 'no-store' } });
+    response.cookies.set(COOKIE, visitor, { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', maxAge: 365 * 24 * 3600, path: '/' });
     return response;
   } catch (error) {
     console.error('[api/views]', error);

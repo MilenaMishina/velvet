@@ -159,7 +159,7 @@ export async function runBrowserJob(ctx: JobContext, options: { maxKeyAttempts?:
  * Generic cloud-code runner: posts arbitrary self-contained ESM `code` with a
  * `context` object to /function, rotating keys the same way as runBrowserJob.
  */
-export async function runBrowserCode<T = Record<string, unknown>>(code: string, context: Record<string, unknown>, options: { maxKeyAttempts?: number } = {}): Promise<T & { _keyId?: number; _keyLabel?: string; _clientMs?: number }> {
+export async function runBrowserCode<T = Record<string, unknown>>(code: string, context: Record<string, unknown>, options: { maxKeyAttempts?: number; stealth?: boolean } = {}): Promise<T & { _keyId?: number; _keyLabel?: string; _clientMs?: number }> {
   const base = serverEnv.browserlessBase;
   const timeoutMs = serverEnv.browserlessTimeoutMs;
   const maxKeyAttempts = options.maxKeyAttempts ?? 10;
@@ -175,7 +175,7 @@ export async function runBrowserCode<T = Record<string, unknown>>(code: string, 
     for (let r = 0; r < 2; r++) {
       let outcome: { status: number; text: string; ms: number };
       try {
-        const url = `${base}/function?token=${encodeURIComponent(key.api_key)}&timeout=${Math.max(1000, Math.min(timeoutMs, 120000))}`;
+        const url = `${base}/function?token=${encodeURIComponent(key.api_key)}&timeout=${Math.max(1000, Math.min(timeoutMs, 120000))}${options.stealth ? '&stealth=true' : ''}`;
         const t0 = Date.now();
         const res = await fetch(url, {
           method: 'POST',

@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import {
   Activity, Bot, Check, Clock, Database, Eye, EyeOff, ExternalLink, Film, Heart, Image as ImageIcon, KeyRound,
   LayoutDashboard, Loader2, Lock, LockOpen, LogOut, MessagesSquare, Palette, Pencil, Pin, PinOff, Play, Plus, RefreshCw, Save, Search, Settings as SettingsIcon,
-  ShieldCheck, Sparkles, Trash2, TriangleAlert, Upload, UserCheck, UserCog, UserX, Wrench, X, Zap,
+  ShieldCheck, Sparkles, Trash2, TriangleAlert, Trophy, Upload, UserCheck, UserCog, UserX, Wrench, X, Zap,
 } from 'lucide-react';
 
 import { KissIcon } from '@/components/KissIcon';
@@ -999,6 +999,7 @@ function SettingsTab({ data, onRefresh, toast }: { data: AdminData; onRefresh: (
   const set = (k: string, v: string) => setForm((f) => ({ ...f, [k]: v }));
   const [maintenanceBusy, setMaintenanceBusy] = useState(false);
   const [heroBusy, setHeroBusy] = useState(false);
+  const [leaderboardBusy, setLeaderboardBusy] = useState(false);
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
@@ -1024,6 +1025,15 @@ function SettingsTab({ data, onRefresh, toast }: { data: AdminData; onRefresh: (
     const r = await api('/api/admin/settings', { method: 'PUT', body: JSON.stringify({ hero_enabled: next ? '1' : '0' }) });
     setHeroBusy(false);
     toast(r.ok ? 'ok' : 'err', r.ok ? (next ? 'Landing hero ON — the showcase is back at the top of the home page' : 'Landing hero OFF — the cards now start right at the top') : r.error || 'Failed');
+    await onRefresh(true);
+  };
+
+  const applyLeaderboard = async (next: boolean) => {
+    set('arena_leaderboard_enabled', next ? '1' : '0');
+    setLeaderboardBusy(true);
+    const r = await api('/api/admin/settings', { method: 'PUT', body: JSON.stringify({ arena_leaderboard_enabled: next ? '1' : '0' }) });
+    setLeaderboardBusy(false);
+    toast(r.ok ? 'ok' : 'err', r.ok ? (next ? 'Arena leaderboard ON — top duelists and the weekly board are public' : 'Arena leaderboard OFF — the public boards are hidden') : r.error || 'Failed');
     await onRefresh(true);
   };
 
@@ -1056,10 +1066,11 @@ function SettingsTab({ data, onRefresh, toast }: { data: AdminData; onRefresh: (
   const bgUrl = form.theme_bg_url || '';
   const maintenance = form.maintenance_mode === '1';
   const heroOn = form.hero_enabled !== '0';
+  const leaderboardOn = form.arena_leaderboard_enabled !== '0';
 
   return (
     <form onSubmit={save} className="space-y-6">
-      <SectionHead title="Settings" sub="The landing hero, maintenance mode, backdrop, copy and the AI companion." />
+      <SectionHead title="Settings" sub="The landing hero, arena leaderboard, maintenance mode, backdrop, copy and the AI companion." />
 
       {/* ── Landing hero toggle ──────────────────────────────────────────── */}
       <div className={cn('rounded-card border p-5 transition-colors', heroOn ? 'border-line bg-surface' : 'border-brass/40 bg-brass/[0.04]')}>
@@ -1073,6 +1084,19 @@ function SettingsTab({ data, onRefresh, toast }: { data: AdminData; onRefresh: (
           </button>
         </label>
         <p className="mt-2 text-[0.7rem] text-foreground-subtle">Deck images live in <code className="rounded bg-surface-sunken px-1 py-0.5">public/showcase/</code> and are listed in <code className="rounded bg-surface-sunken px-1 py-0.5">public/showcase/manifest.json</code>.</p>
+      </div>
+
+      {/* ── Arena leaderboard toggle ─────────────────────────────────────── */}
+      <div className={cn('rounded-card border p-5 transition-colors', leaderboardOn ? 'border-line bg-surface' : 'border-brass/40 bg-brass/[0.04]')}>
+        <h3 className="inline-flex items-center gap-2 font-display text-lg font-extrabold"><Trophy className="size-4 text-brass" aria-hidden /> Arena leaderboard</h3>
+        <p className="mt-1 text-sm text-foreground-muted">Controls the public top-duelists board on the Arena page, the weekly leaderboard in the Jiggle Duel lobby and the weekly Kisses winners list. Payouts still run every Monday even while the board is hidden.</p>
+        <label className="mt-4 flex items-center justify-between gap-3 rounded-control border border-line bg-surface-sunken px-4 py-3">
+          <span><span className="block text-sm font-semibold">Show the public Arena leaderboard</span><span className="block text-xs text-foreground-subtle">{leaderboardOn ? 'ON — top duelists and the weekly board are visible to everyone.' : 'OFF — both public boards are hidden; games and weekly payouts keep working.'} The switch applies immediately.</span></span>
+          <button type="button" role="switch" aria-checked={leaderboardOn} disabled={leaderboardBusy} onClick={() => void applyLeaderboard(!leaderboardOn)} className={cn('relative h-6 w-11 shrink-0 rounded-pill transition-colors disabled:opacity-60', leaderboardOn ? 'bg-primary' : 'bg-line-strong')}>
+            <span className={cn('absolute top-0.5 size-5 rounded-full bg-white shadow transition-transform', leaderboardOn ? 'translate-x-[1.375rem]' : 'translate-x-0.5')} />
+            {leaderboardBusy ? <Loader2 className="absolute inset-0 m-auto size-3 animate-spin text-white" aria-hidden /> : null}
+          </button>
+        </label>
       </div>
 
       {/* ── Maintenance mode ─────────────────────────────────────────────── */}

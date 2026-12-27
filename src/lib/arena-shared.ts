@@ -45,10 +45,73 @@ export interface ArenaLeaderEntry {
   streak: number;
 }
 
+/** Kisses paid to ranks 1, 2 and 3 every Monday (UTC) for the week that just closed. */
+export const ARENA_WEEKLY_REWARDS = [100, 50, 25] as const;
+/** Setting key that controls the public top-duelists / weekly leaderboard. */
+export const ARENA_LEADERBOARD_SETTING = 'arena_leaderboard_enabled';
+/** Game id used by Jiggle Duel in the shared score ledger. Future games add their own id. */
+export const ARENA_GAME_DUEL = 'jiggle-duel';
+
+export interface ArenaWeeklyEntry {
+  rank: number;
+  userId: string;
+  displayName: string;
+  score: number;
+  matches: number;
+  isMe?: boolean;
+}
+
+export interface ArenaWeeklyWinner {
+  rank: number;
+  userId: string;
+  displayName: string;
+  score: number;
+  kisses: number;
+}
+
+export interface ArenaWeeklyBoard {
+  weekStart: string;
+  /** UTC ms when the current week closes and the next payout runs. */
+  weekEndsAt: number;
+  /** UTC ms of the next payout (Monday 00:00 UTC). Same instant as weekEndsAt. */
+  nextPayoutAt: number;
+  rewards: number[];
+  top: ArenaWeeklyEntry[];
+  me: ArenaWeeklyEntry | null;
+  lastWeek: { weekStart: string; winners: ArenaWeeklyWinner[] } | null;
+}
+
 export interface ArenaLeaderboardData {
+  /** False when the admin hid the public leaderboard. */
+  enabled: boolean;
   top: ArenaLeaderEntry[];
   me: ArenaLeaderEntry | null;
   online: number;
+  weekly: ArenaWeeklyBoard;
+}
+
+export interface ArenaScoreInput {
+  /** Game id, for example 'jiggle-duel'. */
+  game: string;
+  /** Id of the finished match / run. Unique per game + user. */
+  sourceId: string;
+  userId: string;
+  score: number;
+  /** When the game ended. Defaults to now. */
+  playedAt?: Date | string | number;
+}
+
+/** Monday 00:00 UTC of the week that contains `at`. */
+export function arenaWeekStart(at: Date | string | number = Date.now()): Date {
+  const d = new Date(at);
+  const day = d.getUTCDay(); // 0 = Sunday … 6 = Saturday
+  const offset = (day + 6) % 7; // days since Monday
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - offset));
+}
+
+/** YYYY-MM-DD key of the week that contains `at`. */
+export function arenaWeekKey(at: Date | string | number = Date.now()): string {
+  return arenaWeekStart(at).toISOString().slice(0, 10);
 }
 
 export const ARENA_BOTS = [

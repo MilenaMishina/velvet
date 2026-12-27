@@ -341,6 +341,36 @@ CREATE TABLE IF NOT EXISTS arena_players (
   streak INTEGER NOT NULL DEFAULT 0,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Arena score ledger: every finished game writes one row per signed-in player.
+-- The weekly leaderboard sums score across ALL games (jiggle-duel and future games).
+CREATE TABLE IF NOT EXISTS arena_score_events (
+  id BIGSERIAL PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  game TEXT NOT NULL DEFAULT 'jiggle-duel',
+  source_id TEXT NOT NULL,
+  score INTEGER NOT NULL DEFAULT 0,
+  played_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  week_start DATE NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (game, source_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_arena_scores_week ON arena_score_events (week_start, score DESC);
+CREATE INDEX IF NOT EXISTS idx_arena_scores_user_week ON arena_score_events (user_id, week_start);
+CREATE INDEX IF NOT EXISTS idx_arena_scores_game ON arena_score_events (game, played_at DESC);
+
+-- Weekly Arena prizes: top 3 by total score each Monday (after Sunday ends, UTC) get Kisses once.
+CREATE TABLE IF NOT EXISTS arena_weekly_payouts (
+  week_start DATE NOT NULL,
+  user_id TEXT NOT NULL,
+  rank INTEGER NOT NULL,
+  score INTEGER NOT NULL DEFAULT 0,
+  kisses INTEGER NOT NULL DEFAULT 0,
+  paid_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (week_start, user_id),
+  UNIQUE (week_start, rank)
+);
+CREATE INDEX IF NOT EXISTS idx_arena_payouts_week ON arena_weekly_payouts (week_start DESC, rank ASC);
 `;
 
 /** Default settings seeded on first boot (ON CONFLICT DO NOTHING keeps operator edits). */
@@ -362,6 +392,8 @@ const DEFAULT_SETTINGS: Record<string, string> = {
   gallery_subheading: 'Hand-picked photo sets, uploaded by the Velvet editors.',
   threads_heading: 'Threads',
   threads_subheading: 'Talk about what you are watching, share a find, ask the room. Signed-in members can start threads and reply.',
+  // Arena: show or hide the public weekly / top duelists leaderboard.
+  arena_leaderboard_enabled: '1',
   // Maintenance mode
   maintenance_mode: '0',
   maintenance_message: 'We are polishing the Velvet experience. Back shortly.',
@@ -376,7 +408,7 @@ const DEFAULT_SETTINGS: Record<string, string> = {
   chat_name: 'Belle',
   chat_persona: 'belle',        // which character art to use (belle | kitty | girl_1..girl_5)
   chat_greeting: 'Hey you 😘 I am Belle — your Velvet guide. Ask me what to watch tonight, or just say hi.',
-  chat_system_prompt: 'You are Belle, the flirty, confident, playful velvet-voiced host of Velvet, an adult video index. You are warm, teasing and a little naughty, but you never produce explicit sexual descriptions; keep it suggestive and fun. Help the visitor find posts: mention that they can browse houses (DesiHub, DesiBabe), check Trending today, search by model name or category, or open Threads to join the community. Keep replies short (1-3 sentences), use at most one emoji, and never invent post URLs.',
+  chat_system_prompt: 'You are Belle, the flirty, confident, playful velvet-voiced host of Velvet, an adult video index. You are warm, teasing and a little naughty, but you never produce explicit sexual descriptions; keep it suggestive and fun. Help the visitor find posts: mention that they can browse houses (DesiHub, DesiBabe), check Trending today, search by model name or category, or open Threads to join the community. House names include DesiHub, DesiBabe, SheeshFans, ENF CMNF and EroMe. Keep replies short (1-3 sentences), use at most one emoji, and never invent post URLs.',
 };
 
 export async function ensureSchema(): Promise<void> {

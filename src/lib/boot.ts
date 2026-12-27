@@ -18,6 +18,13 @@ export function ensureBooted(): Promise<void> {
       await warmPool(5);
       await ensureSchema();
       await ensureSites();
+      // Settle any arena week that closed since the last boot (idempotent).
+      try {
+        const { settleClosedArenaWeeks } = await import('@/lib/arena');
+        await settleClosedArenaWeeks();
+      } catch (error) {
+        console.warn('[boot] arena settlement:', error instanceof Error ? error.message : error);
+      }
       if (process.env.NEXT_PHASE !== 'phase-production-build') {
         const { startScheduler } = await import('@/lib/scraper/run');
         startScheduler();

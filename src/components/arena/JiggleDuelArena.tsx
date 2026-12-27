@@ -1123,74 +1123,75 @@ export function JiggleDuelArena() {
               </div>
             </div>
 
-            {/* Leaderboard */}
-            <div className="rounded-[1.6rem] border border-line-strong/70 bg-surface/75 p-4 backdrop-blur-xl sm:p-5">
-              <div className="flex items-center justify-between gap-2">
-                <p className="inline-flex items-center gap-1.5 text-[0.62rem] font-extrabold uppercase tracking-[0.2em] text-foreground-subtle">
-                  <Trophy className="size-3.5 text-brass" aria-hidden /> Top duelists
-                </p>
-                <span className="inline-flex items-center gap-1 rounded-pill border border-line bg-surface-raised/60 px-2 py-0.5 text-[0.58rem] font-bold text-foreground-subtle">
-                  <Users className="size-3" aria-hidden /> {board?.online ?? 0} searching
-                </span>
-              </div>
-              <ol className="mt-3 space-y-1.5">
-                {(board?.top ?? []).slice(0, 5).map((row, i) => (
-                  <li
-                    key={row.userId}
-                    className="flex items-center gap-2.5 rounded-control border border-line/70 bg-surface-raised/40 px-2.5 py-1.5 text-xs"
-                  >
-                    <span
-                      className={cn(
-                        'grid size-6 shrink-0 place-items-center rounded-full font-display text-[0.66rem] font-extrabold',
-                        i === 0
-                          ? 'bg-brass/20 text-brass'
-                          : i === 1
-                            ? 'bg-foreground/10 text-foreground'
-                            : i === 2
-                              ? 'bg-primary/15 text-primary'
-                              : 'text-foreground-subtle',
-                      )}
-                    >
-                      {i + 1}
-                    </span>
-                    <span className="min-w-0 flex-1 truncate font-bold">{row.displayName}</span>
-                    {row.streak > 1 ? (
-                      <span className="inline-flex shrink-0 items-center gap-0.5 rounded-pill bg-primary/10 px-1.5 py-0.5 text-[0.56rem] font-extrabold text-primary">
-                        <Flame className="size-2.5" aria-hidden /> {row.streak}
-                      </span>
-                    ) : null}
-                    <span className="shrink-0 font-extrabold tabular-nums text-foreground">
-                      {row.wins}
-                      <span className="ml-1 text-[0.56rem] font-semibold text-foreground-subtle">W</span>
-                    </span>
-                  </li>
-                ))}
-                {(!board || board.top.length === 0) ? (
-                  <li className="rounded-control border border-dashed border-line px-3 py-4 text-center text-[0.72rem] text-foreground-subtle">
-                    No ranked duels yet. Win one and claim the top spot.
-                  </li>
-                ) : null}
-              </ol>
-              {user && board?.me ? (
-                <div className="mt-3 flex items-center justify-between gap-2 rounded-control border border-primary/30 bg-primary/10 px-2.5 py-1.5 text-xs">
-                  <span className="min-w-0 truncate font-bold">You · {board.me.displayName}</span>
-                  <span className="shrink-0 tabular-nums text-foreground-muted">
-                    {board.me.wins}W · {board.me.losses}L
+            {/* Weekly leaderboard (hidden when the admin disables the public leaderboard) */}
+            {board?.enabled === true ? (
+              <div className="rounded-[1.6rem] border border-line-strong/70 bg-surface/75 p-4 backdrop-blur-xl sm:p-5">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="inline-flex items-center gap-1.5 text-[0.62rem] font-extrabold uppercase tracking-[0.2em] text-foreground-subtle">
+                    <Trophy className="size-3.5 text-brass" aria-hidden /> Weekly leaderboard
+                  </p>
+                  <span className="inline-flex items-center gap-1 rounded-pill border border-line bg-surface-raised/60 px-2 py-0.5 text-[0.58rem] font-bold text-foreground-subtle">
+                    <Users className="size-3" aria-hidden /> {board?.online ?? 0} searching
                   </span>
                 </div>
-              ) : user ? (
-                <p className="mt-3 text-[0.66rem] font-semibold text-foreground-subtle">
-                  Play your first duel to enter the ranking.
+                <p className="mt-1 text-[0.64rem] font-semibold text-foreground-subtle">
+                  Total score across all Arena games · top 3 win Kisses every Monday. <Link href="/arena#weekly" className="text-primary underline-offset-2 hover:underline">See full board</Link>
                 </p>
-              ) : (
-                <p className="mt-3 text-[0.66rem] font-semibold text-foreground-subtle">
-                  <Link href="/login" className="text-primary underline-offset-2 hover:underline">
-                    Sign in
-                  </Link>{' '}
-                  to rank your wins against other players.
-                </p>
-              )}
-            </div>
+                <ol className="mt-3 space-y-1.5">
+                  {(board?.weekly?.top ?? []).slice(0, 5).map((row) => (
+                    <li
+                      key={row.userId}
+                      className={cn(
+                        'flex items-center gap-2.5 rounded-control border border-line/70 bg-surface-raised/40 px-2.5 py-1.5 text-xs',
+                        row.isMe ? 'border-primary/45 bg-primary/10' : '',
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          'grid size-6 shrink-0 place-items-center rounded-full font-display text-[0.66rem] font-extrabold',
+                          row.rank === 1
+                            ? 'bg-brass/20 text-brass'
+                            : row.rank === 2
+                              ? 'bg-foreground/10 text-foreground'
+                              : row.rank === 3
+                                ? 'bg-primary/15 text-primary'
+                                : 'text-foreground-subtle',
+                        )}
+                      >
+                        {row.rank}
+                      </span>
+                      <span className="min-w-0 flex-1 truncate font-bold">{row.displayName}</span>
+                      <span className="shrink-0 font-extrabold tabular-nums text-foreground">
+                        {row.score}
+                        <span className="ml-1 text-[0.56rem] font-semibold text-foreground-subtle">pts</span>
+                      </span>
+                    </li>
+                  ))}
+                  {(!board || (board.weekly?.top?.length ?? 0) === 0) ? (
+                    <li className="rounded-control border border-dashed border-line px-3 py-4 text-center text-[0.72rem] text-foreground-subtle">
+                      No scores this week yet. Play a duel to open the board.
+                    </li>
+                  ) : null}
+                </ol>
+                {user && board?.weekly?.me ? (
+                  <div className="mt-3 flex items-center justify-between gap-2 rounded-control border border-primary/30 bg-primary/10 px-2.5 py-1.5 text-xs">
+                    <span className="min-w-0 truncate font-bold">You · #{board.weekly.me.rank} this week</span>
+                    <span className="shrink-0 tabular-nums text-foreground-muted">{board.weekly.me.score} pts</span>
+                  </div>
+                ) : user ? (
+                  <p className="mt-3 text-[0.66rem] font-semibold text-foreground-subtle">
+                    Play a duel this week to enter the ranking.
+                  </p>
+                ) : (
+                  <p className="mt-3 text-[0.66rem] font-semibold text-foreground-subtle">
+                    <Link href="/login" className="text-primary underline-offset-2 hover:underline">
+                      Sign in
+                    </Link>{' '}
+                    to rank your scores against other players.
+                  </p>
+                )}
+              </div>
+            ) : null}
           </aside>
         </div>
       </div>
