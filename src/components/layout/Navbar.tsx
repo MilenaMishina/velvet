@@ -3,14 +3,18 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import { Heart, LayoutGrid, LogIn, LogOut, MessagesSquare, Radio, Search, Shuffle, Swords, TrendingUp, User } from 'lucide-react';
+import { Heart, LayoutGrid, LogIn, LogOut, MessagesSquare, Radio, Search, ShieldCheck, Shuffle, Swords, TrendingUp } from 'lucide-react';
 
 import { KissIcon } from '@/components/KissIcon';
 import { ThemeSwitcher } from '@/components/layout/ThemeSwitcher';
 import { BrandLogo } from '@/components/layout/BrandLogo';
 import { cn } from '@/lib/utils';
 
-interface Me { id: string; email: string; displayName: string; role: string }
+interface Me { id: string; email: string; displayName: string; role: string; username?: string | null; avatarUrl?: string | null }
+
+function initials(name: string) {
+  return name.trim().split(/\s+/).slice(0, 2).map((x) => x[0]?.toUpperCase() || '').join('') || 'V';
+}
 
 const NAV = [
   { label: 'Sites', href: '/', icon: LayoutGrid },
@@ -126,10 +130,22 @@ export function Navbar() {
             <Link href="/likes" title="Liked" className="hidden size-9 place-items-center rounded-full text-foreground-muted transition-colors hover:bg-surface-raised hover:text-primary sm:grid" aria-label="Liked posts">
               <Heart className="size-4" aria-hidden />
             </Link>
-            <span className="hidden items-center gap-1.5 rounded-pill border border-line px-3 py-1.5 text-xs font-semibold text-foreground-muted xl:inline-flex">
-              <User className="size-3.5" aria-hidden />
-              {me.displayName}
-            </span>
+            {me.role === 'admin' ? (
+              <Link href="/admin" title="Operator console" aria-label="Operator console" className="hidden size-9 place-items-center rounded-full text-foreground-muted transition-colors hover:bg-surface-raised hover:text-primary sm:grid">
+                <ShieldCheck className="size-4" aria-hidden />
+              </Link>
+            ) : null}
+            <Link
+              href={me.username ? `/@${me.username}` : '/wallet'}
+              title={`${me.displayName}${me.username ? ` · @${me.username}` : ''}`}
+              aria-label="Your public profile"
+              className="group inline-flex items-center gap-2 rounded-pill border border-line py-1 pl-1 pr-2.5 transition-colors hover:border-primary/60 sm:pr-3"
+            >
+              <span className="nav-avatar">
+                {me.avatarUrl ? <img src={me.avatarUrl} alt="" /> : initials(me.displayName)}
+              </span>
+              <span className="hidden max-w-[7.5rem] truncate text-xs font-bold text-foreground-muted transition-colors group-hover:text-foreground xl:inline">{me.displayName}</span>
+            </Link>
             <button type="button" onClick={logout} title="Sign out" aria-label="Sign out" className="grid size-9 place-items-center rounded-full text-foreground-muted transition-colors hover:bg-surface-raised hover:text-foreground">
               <LogOut className="size-4" aria-hidden />
             </button>

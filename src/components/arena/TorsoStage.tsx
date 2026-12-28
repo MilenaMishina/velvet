@@ -48,6 +48,8 @@ interface Props {
   onMiss?: (point: { x: number; y: number }) => void;
   onReady?: () => void;
   className?: string;
+  /** Non-interactive preview mode (no pointer gestures) for the Arena card. */
+  showcase?: boolean;
 }
 
 const MODEL_URL = '/models/miyabi-torso.glb';
@@ -96,7 +98,8 @@ const DECOR_MODE: Record<TorsoAccessoryKey, number> = { none: 0, hearts: 1, tape
 
 /** Nipple shades (linear RGB). Areola sits between the skin and the nipple. */
 const NIPPLE_TONES: Record<TorsoNippleKey, { nipple: [number, number, number]; areola: [number, number, number] }> = {
-  pink: { nipple: [0.87, 0.44, 0.44], areola: [0.68, 0.36, 0.34] },
+  // Natural dusty pink-brown, like the reference: soft mauve areola, deeper prominent nipple.
+  pink: { nipple: [0.585, 0.33, 0.29], areola: [0.50, 0.295, 0.265] },
   dark: { nipple: [0.17, 0.12, 0.115], areola: [0.26, 0.18, 0.17] },
 };
 
@@ -404,11 +407,11 @@ const SKIN_FRAG = `
     // Areolae and nipples: perfect concentric circles in rest tangent space.
     // Radii are exact — no noise on any edge, so nothing ever bleeds outside.
     float tissue = noise3(vBasePos * 95.0) * 0.55 + noise3(vBasePos * 230.0) * 0.45; // grain only, never shape
-    float areolaOuter = (1.0 - smoothstep(0.026, 0.041, rr)) * front;
-    float areolaRim = smoothstep(0.018, 0.026, rr) * (1.0 - smoothstep(0.026, 0.041, rr)) * front;
-    float mound = (1.0 - smoothstep(0.012, 0.024, rr)) * front;
-    float nipple = (1.0 - smoothstep(0.0075, 0.0105, rr)) * front;
-    float puffy = (1.0 - smoothstep(0.0, 0.016, rr)) * front;
+    float areolaOuter = (1.0 - smoothstep(0.030, 0.046, rr)) * front;
+    float areolaRim = smoothstep(0.020, 0.030, rr) * (1.0 - smoothstep(0.030, 0.046, rr)) * front;
+    float mound = (1.0 - smoothstep(0.014, 0.027, rr)) * front;
+    float nipple = (1.0 - smoothstep(0.0085, 0.0125, rr)) * front;
+    float puffy = (1.0 - smoothstep(0.0, 0.018, rr)) * front;
 
     // Areola: skin-blended tint, a touch darker at the rim, faint tissue grain.
     vec3 areolaCol = mix(uBase, uAreola, 0.66);
@@ -634,10 +637,11 @@ function makeThreadTexture(): THREE.CanvasTexture {
 /* Component                                                                  */
 /* -------------------------------------------------------------------------- */
 
-export function TorsoStage({ look, onHit, onMiss, onReady, className }: Props) {
+export function TorsoStage({ look, onHit, onMiss, onReady, className, showcase = false }: Props) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const lookRef = useRef(look);
+  const showcaseRef = useRef(showcase);
   const onHitRef = useRef(onHit);
   const onMissRef = useRef(onMiss);
   const onReadyRef = useRef(onReady);
@@ -1435,11 +1439,14 @@ export function TorsoStage({ look, onHit, onMiss, onReady, className }: Props) {
       canvas!.style.cursor = 'default';
     }
 
-    canvas.addEventListener('pointerdown', onPointerDown);
-    window.addEventListener('pointermove', onPointerMove);
-    window.addEventListener('pointerup', onPointerUp);
-    window.addEventListener('pointercancel', onPointerCancel);
-    canvas.addEventListener('pointerleave', onPointerLeave);
+    const interactive = !showcaseRef.current;
+    if (interactive) {
+      canvas.addEventListener('pointerdown', onPointerDown);
+      window.addEventListener('pointermove', onPointerMove);
+      window.addEventListener('pointerup', onPointerUp);
+      window.addEventListener('pointercancel', onPointerCancel);
+      canvas.addEventListener('pointerleave', onPointerLeave);
+    }
 
     /* ---------- Resize ---------- */
     function resize() {
@@ -1523,6 +1530,23 @@ export function TorsoStage({ look, onHit, onMiss, onReady, className }: Props) {
           apexWeight[i] = apexW;
           apexAttr[i] = apexW;
 
+          // Rest-pose sculpt: fuller, rounder, perkier breasts (matches the reference look).
+          const wB = Math.max(wl, wr);
+          if (wB > 0.001) {
+            const t = Math.max(0, Math.min(1, wB));
+            const sm = t * t * (3 - 2 * t);
+            const c = wl >= wr ? asset.breastL : asset.breastR;
+            const side = x >= 0 ? 1 : -1;
+            const widen = 1 + 0.15 * sm;
+            const nx = c.x + (x - c.x) * widen + side * 0.011 * sm;
+            const low = Math.max(0, Math.min(1, (c.y - y) / 0.13 + 0.25));
+            const ny = y + 0.024 * sm * low;
+            const nz = z + (0.026 + 0.014 * sm) * sm;
+            restZ[o] = nx;
+            restZ[o + 1] = ny;
+            restZ[o + 2] = nz;
+          }
+
           const center = wl >= wr ? breastL : breastR;
           const scale = Math.max(wl, wr) * wc * 0.85;
           const mask = Math.max(0, Math.min(1, (Math.abs(x) - 0.008) / 0.11));
@@ -1590,11 +1614,13 @@ export function TorsoStage({ look, onHit, onMiss, onReady, className }: Props) {
       cancelAnimationFrame(raf);
       ro.disconnect();
       apiRef.current = null;
-      canvas.removeEventListener('pointerdown', onPointerDown);
-      window.removeEventListener('pointermove', onPointerMove);
-      window.removeEventListener('pointerup', onPointerUp);
-      window.removeEventListener('pointercancel', onPointerCancel);
-      canvas.removeEventListener('pointerleave', onPointerLeave);
+      if (!showcaseRef.current) {
+        canvas.removeEventListener('pointerdown', onPointerDown);
+        window.removeEventListener('pointermove', onPointerMove);
+        window.removeEventListener('pointerup', onPointerUp);
+        window.removeEventListener('pointercancel', onPointerCancel);
+        canvas.removeEventListener('pointerleave', onPointerLeave);
+      }
       if (garment) {
         garment.mesh.geometry.dispose();
         garment.material.dispose();
@@ -1614,7 +1640,7 @@ export function TorsoStage({ look, onHit, onMiss, onReady, className }: Props) {
 
   return (
     <div ref={hostRef} className={className ?? 'relative h-full w-full'}>
-      <canvas ref={canvasRef} className="arena-stage-canvas block h-full w-full" aria-label="Interactive real-skin torso" />
+      <canvas ref={canvasRef} className="arena-stage-canvas block h-full w-full" aria-label={showcase ? 'Real-skin torso preview' : 'Interactive real-skin torso'} />
     </div>
   );
 }

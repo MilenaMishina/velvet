@@ -1,8 +1,10 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { ArrowUpRight, Flame, MessagesSquare, Pin, Radio, Sparkles, TrendingUp } from 'lucide-react';
+import { headers } from 'next/headers';
+import { ArrowUpRight, Eye, Flame, Heart, Play, TrendingUp } from 'lucide-react';
 
 import { HeroFX } from '@/components/HeroFX';
+import { HomeLiveStrip } from '@/components/HomeLiveStrip';
 import { Pagination } from '@/components/Pagination';
 import { PostCard } from '@/components/PostCard';
 import { RecentlyViewed } from '@/components/RecentlyViewed';
@@ -10,22 +12,21 @@ import { Reveal } from '@/components/Reveal';
 import { SiteCard } from '@/components/SiteCard';
 import { getSettings } from '@/lib/db';
 import { formatCompactNumber } from '@/lib/format';
-import { getHomeData, listPosts, listThreads } from '@/lib/queries';
+import { getHomeData, listPosts } from '@/lib/queries';
 
 const HOME_PAGE_SIZE = 24;
 
 export const metadata: Metadata = {
   title: 'Velvet — every house, one index',
-  description: 'Browse the adult video houses Velvet indexes — DesiHub, DesiBabe, SheeshFans, ENF CMNF, EroMe and more, newest first.',
+  description: 'Browse the adult video houses Velvet indexes — VideoCelebs, SheeshFans, ENF CMNF, DesiHub, DesiBabe, EroMe and more, newest first.',
 };
 
 export const dynamic = 'force-dynamic';
 
 export default async function HomePage({ searchParams }: { searchParams: { page?: string } }) {
   const requestedPage = Math.max(1, Number.parseInt(searchParams.page || '1', 10) || 1);
-  const [data, threadsAll, settings, firstPage] = await Promise.all([
+  const [data, settings, firstPage] = await Promise.all([
     getHomeData(),
-    listThreads(true).catch(() => []),
     getSettings(),
     listPosts({ sort: 'newest', page: requestedPage, perPage: HOME_PAGE_SIZE, excludePinned: true }),
   ]);
@@ -35,10 +36,13 @@ export default async function HomePage({ searchParams }: { searchParams: { page?
     : firstPage;
   const totalPages = Math.max(1, Math.ceil(latest.total / HOME_PAGE_SIZE));
   const showHero = settings.hero_enabled !== '0';
-  const threads = threadsAll.slice(0, 4);
   const trending = data.trending.slice(0, 10);
   const houses = data.sites.filter((s) => s.enabled);
   const featured = data.trending.slice(0, 1).map((p) => ({ id: p.id, title: p.title, thumb: p.media[0]?.thumbnailUrl || p.thumbnailUrl }));
+
+  const reqHeaders = headers();
+  const headerCountry = (reqHeaders.get('cf-ipcountry') || reqHeaders.get('x-vercel-ip-country') || reqHeaders.get('x-country-code') || '').toLowerCase();
+  const serverCountry = /^[a-z]{2}$/.test(headerCountry) && headerCountry !== 'xx' ? headerCountry : '';
 
   // Older pages show only the numbered archive list — hero, houses and teasers stay on page 1.
   if (latest.page > 1) {
@@ -77,6 +81,10 @@ export default async function HomePage({ searchParams }: { searchParams: { page?
     );
   }
 
+  const top = trending[0];
+  const topThumb = (top?.media[0]?.thumbnailUrl || top?.thumbnailUrl) ?? null;
+  const runnersUp = trending.slice(1, 9);
+
   return (
     <div>
       {/* ── Hero stage: aurora shader + kinetic photo showcase deck (admin can hide it) ── */}
@@ -93,65 +101,106 @@ export default async function HomePage({ searchParams }: { searchParams: { page?
         <RecentlyViewed />
 
         {/* ── Houses ──────────────────────────────────────────────────────────── */}
-        <section id="houses" aria-labelledby="houses-heading" className="scroll-mt-24 space-y-4">
-          <Reveal className="flex items-end justify-between gap-4">
+        <section id="houses" aria-labelledby="houses-heading" className="scroll-mt-24">
+          <Reveal className="mb-4 flex flex-wrap items-end justify-between gap-4">
             <div>
-              <h2 id="houses-heading" className="font-display text-2xl font-extrabold tracking-[-0.03em] sm:text-3xl">The houses</h2>
+              <p className="kicker">The index</p>
+              <h2 id="houses-heading" className="mt-2 font-display text-2xl font-extrabold tracking-[-0.03em] sm:text-3xl">The houses</h2>
               <p className="mt-1 text-sm text-foreground-muted">Tap a house to open its own Velvet page — only that site’s posts.</p>
             </div>
+            <span className="rounded-pill border border-line px-3 py-1 text-[0.66rem] font-extrabold uppercase tracking-[0.12em] text-foreground-subtle">
+              {houses.length} {houses.length === 1 ? 'house' : 'houses'} · {formatCompactNumber(data.stats.posts)} posts
+            </span>
           </Reveal>
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
             {houses.map((site, i) => (
-              <Reveal key={site.id} delay={i * 90}>
+              <Reveal key={site.id} delay={i * 60}>
                 <SiteCard site={site} index={i} />
               </Reveal>
             ))}
-            {/* Coming-soon slot keeps the grid honest about scale (10 houses planned). */}
-            <Reveal delay={houses.length * 90} className="relative flex min-h-[15.5rem] flex-col justify-between overflow-hidden rounded-card border border-dashed border-line-strong/70 bg-surface/40 p-5 sm:p-6">
-              <div className="flex items-center gap-3.5">
-                <span className="grid size-14 place-items-center rounded-2xl border border-dashed border-line-strong text-foreground-subtle sm:size-16">
-                  <Sparkles className="size-5" aria-hidden />
-                </span>
-                <div>
-                  <p className="font-display text-xl font-extrabold tracking-[-0.03em] text-foreground-muted">More houses</p>
-                  <p className="mt-0.5 text-xs font-semibold text-foreground-subtle">Added from the admin console</p>
-                </div>
-              </div>
-              <p className="text-sm leading-relaxed text-foreground-subtle">
-                New sites slot in here automatically and get their own page, scrape schedule and house colour.
-              </p>
-            </Reveal>
           </div>
         </section>
 
-        {/* ── Trending today ─────────────────────────────────────────────────── */}
-        {trending.length > 0 ? (
-          <Reveal as="section" aria-labelledby="trending-heading" className="mt-14">
-            <div className="mb-4 flex items-end justify-between gap-4">
+        {/* ── Trending board ─────────────────────────────────────────────────── */}
+        {top ? (
+          <Reveal as="section" aria-labelledby="trending-heading" className="mt-12">
+            <div className="mb-4 flex flex-wrap items-end justify-between gap-4">
               <div>
-                <h2 id="trending-heading" className="inline-flex items-center gap-2 font-display text-2xl font-extrabold tracking-[-0.03em] sm:text-3xl">
-                  <TrendingUp className="size-5 text-brass" aria-hidden />
+                <p className="kicker"><TrendingUp className="size-3.5" aria-hidden /> The board</p>
+                <h2 id="trending-heading" className="mt-2 inline-flex items-center gap-2 font-display text-2xl font-extrabold tracking-[-0.03em] sm:text-3xl">
                   Trending today
                 </h2>
                 <p className="mt-1 text-sm text-foreground-muted">Ranked by watch time and likes in the last 24 hours.</p>
               </div>
-              <Link href="/trending" className="inline-flex items-center gap-1 text-xs font-bold text-foreground-subtle transition-colors hover:text-primary">
+              <Link href="/trending" className="inline-flex items-center gap-1 rounded-pill border border-line px-3.5 py-1.5 text-xs font-bold text-foreground-muted transition-colors hover:border-primary/60 hover:text-primary">
                 Full board <ArrowUpRight className="size-3.5" aria-hidden />
               </Link>
             </div>
-            <div className="no-scrollbar -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 sm:mx-0 sm:px-0">
-              {trending.map((post, i) => (
-                <div key={post.id} className="w-[10.5rem] shrink-0 snap-start sm:w-[11.5rem]">
-                  <PostCard post={post} rank={i + 1} size="compact" />
+
+            <div className="trending-board">
+              <Link
+                href={`/watch/${top.id}`}
+                className="trend-spotlight group/trend"
+                style={{ ['--ta' as string]: top.siteAccent }}
+                aria-label={`#1 trending: ${top.title}`}
+              >
+                {topThumb ? (
+                  <img src={topThumb} alt="" className="trend-spotlight-bg" loading="eager" decoding="async" />
+                ) : null}
+                <div className="relative z-[1] flex items-center gap-2">
+                  <span className="live-badge !static"><Flame className="size-3" aria-hidden /> #1 right now</span>
+                  <span className="rounded-pill px-2.5 py-1 text-[0.6rem] font-extrabold uppercase tracking-[0.08em] text-white" style={{ background: top.siteAccent }}>{top.siteName}</span>
                 </div>
-              ))}
+                <h3 className="relative z-[1] mt-3 line-clamp-3 max-w-xl text-balance font-display text-2xl font-extrabold leading-[1.02] tracking-[-0.035em] text-white sm:text-[2rem]">
+                  {top.title}
+                </h3>
+                <div className="relative z-[1] mt-3 flex flex-wrap items-center gap-3 text-xs font-semibold text-white/75">
+                  <span className="inline-flex items-center gap-1"><Eye className="size-3.5" aria-hidden />{formatCompactNumber(top.views)} views</span>
+                  <span className="inline-flex items-center gap-1 text-primary"><Heart className="size-3.5" aria-hidden />{formatCompactNumber(top.likes)}</span>
+                  <span className="ml-auto signal-gradient inline-flex items-center gap-1.5 rounded-pill px-4 py-2 text-xs font-extrabold text-primary-foreground shadow-glow transition-transform group-hover/trend:scale-105">
+                    <Play className="size-3.5" fill="currentColor" aria-hidden /> Watch now
+                  </span>
+                </div>
+              </Link>
+
+              {runnersUp.length > 0 ? (
+                <ol className="trend-rows">
+                  {runnersUp.map((post, i) => {
+                    const thumb = post.media[0]?.thumbnailUrl || post.thumbnailUrl || null;
+                    return (
+                      <li key={post.id}>
+                        <Link href={`/watch/${post.id}`} className="trend-row group/row" style={{ ['--ta' as string]: post.siteAccent }}>
+                          <span className="trend-row-num" aria-hidden>{i + 2}</span>
+                          <span className="trend-row-thumb">
+                            {thumb ? <img src={thumb} alt="" loading="lazy" decoding="async" /> : null}
+                          </span>
+                          <span className="min-w-0">
+                            <span className="block truncate text-[0.84rem] font-bold leading-snug text-foreground transition-colors group-hover/row:text-white">{post.title}</span>
+                            <span className="mt-0.5 flex items-center gap-2 text-[0.64rem] font-semibold text-foreground-subtle">
+                              <span style={{ color: post.siteAccent }}>{post.siteName}</span>
+                              <span aria-hidden>·</span>
+                              <span>{formatCompactNumber(post.views)} views</span>
+                            </span>
+                          </span>
+                          <span className="hidden items-center gap-1 text-[0.68rem] font-bold text-primary sm:inline-flex">
+                            <Heart className="size-3" aria-hidden />{formatCompactNumber(post.likes)}
+                          </span>
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ol>
+              ) : null}
             </div>
           </Reveal>
         ) : null}
 
+        {/* ── Live in the visitor's country ─────────────────────────────────── */}
+        <HomeLiveStrip serverCountry={serverCountry} />
+
         {/* ── Pinned ─────────────────────────────────────────────────────────── */}
         {data.pinned.length > 0 ? (
-          <Reveal as="section" aria-labelledby="pinned-heading" className="mt-14">
+          <Reveal as="section" aria-labelledby="pinned-heading" className="mt-12">
             <div className="mb-4 flex items-end justify-between gap-4">
               <h2 id="pinned-heading" className="font-display text-2xl font-extrabold tracking-[-0.03em] sm:text-3xl">Pinned by the editors</h2>
             </div>
@@ -161,77 +210,12 @@ export default async function HomePage({ searchParams }: { searchParams: { page?
           </Reveal>
         ) : null}
 
-        {/* ── Threads teaser ─────────────────────────────────────────────────── */}
-        <Reveal as="section" aria-labelledby="threads-heading" className="mt-16">
-          <div className="mb-4 flex items-end justify-between gap-4">
-            <div>
-              <p className="kicker mb-2"><MessagesSquare className="size-3.5" aria-hidden /> The room is talking</p>
-              <h2 id="threads-heading" className="font-display text-2xl font-extrabold tracking-[-0.03em] sm:text-3xl">
-                Threads <span className="signal-text">after dark</span>
-              </h2>
-              <p className="mt-1 text-sm text-foreground-muted">Finds, favourites and confessions from Velvet members. Start your own.</p>
-            </div>
-            <Link href="/threads" className="group inline-flex items-center gap-1 text-xs font-bold text-foreground-subtle transition-colors hover:text-primary">
-              Open threads <ArrowUpRight className="size-3.5 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" aria-hidden />
-            </Link>
-          </div>
-          {threads.length > 0 ? (
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              {threads.map((t) => (
-                <Link key={t.id} href={`/threads/${t.id}`} className="group/thread home-thread-card">
-                  {t.imageUrl ? (
-                    <img src={t.imageUrl} alt="" loading="lazy" className="absolute inset-0 size-full object-cover transition-transform duration-700 group-hover/thread:scale-105" />
-                  ) : (
-                    <span aria-hidden className="absolute inset-0 bg-[radial-gradient(120%_90%_at_20%_0%,hsl(342_92%_58%/0.38),transparent_58%),radial-gradient(90%_80%_at_100%_100%,hsl(278_88%_62%/0.32),transparent_60%)]" />
-                  )}
-                  <span aria-hidden className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/35 to-transparent" />
-                  <span className="relative flex h-full flex-col justify-between gap-4 p-4">
-                    <span className="flex items-center justify-between gap-2 text-[0.62rem] font-bold text-white/75">
-                      <span className="rounded-pill bg-black/45 px-2.5 py-1 backdrop-blur-sm">{t.authorName}</span>
-                      {t.pinnedAt ? <span className="inline-flex items-center gap-1 rounded-pill bg-brass/90 px-2 py-1 text-black"><Pin className="size-2.5" aria-hidden /> Pinned</span> : null}
-                    </span>
-                    <span>
-                      <span className="line-clamp-2 font-display text-lg font-extrabold leading-tight text-white">{t.title}</span>
-                      <span className="mt-1.5 block text-[0.7rem] font-semibold text-white/70">{t.replyCount} {t.replyCount === 1 ? 'reply' : 'replies'}</span>
-                    </span>
-                  </span>
-                </Link>
-              ))}
-            </div>
-          ) : (
-            <Link href="/threads" className="thread-empty group block !mt-0 hover:border-primary/50">
-              <span className="mx-auto grid size-12 place-items-center rounded-full border border-primary/35 bg-primary/10"><MessagesSquare className="size-5 text-primary" aria-hidden /></span>
-              <p className="mt-3 font-display text-lg font-extrabold">The room is quiet. Open the first thread.</p>
-              <p className="mt-1 text-sm text-foreground-muted">Sign in, say what is on your mind, and start the conversation.</p>
-            </Link>
-          )}
-        </Reveal>
-
-        {/* ── Live teaser ────────────────────────────────────────────────────── */}
-        <Reveal as="section" className="mt-14">
-          <Link href="/live" className="group relative flex flex-col justify-between gap-4 overflow-hidden rounded-card border border-line bg-surface p-6 transition-colors hover:border-primary/50 sm:flex-row sm:items-center">
-            <div className="flex items-center gap-4">
-              <span className="relative grid size-12 shrink-0 place-items-center rounded-full border border-line bg-surface-raised">
-                <Radio className="size-5 text-primary" aria-hidden />
-                <span className="absolute inset-0 rounded-full border border-primary/60 animate-pulse-ring" aria-hidden />
-              </span>
-              <div>
-                <p className="font-display text-xl font-extrabold tracking-[-0.02em]">Velvet Live</p>
-                <p className="mt-0.5 text-sm text-foreground-muted">Live rooms are on now — step into tonight’s streams.</p>
-              </div>
-            </div>
-            <span className="inline-flex items-center gap-1 text-xs font-bold text-foreground-subtle transition-colors group-hover:text-primary">
-              Peek inside <ArrowUpRight className="size-3.5" aria-hidden />
-            </span>
-          </Link>
-        </Reveal>
-
         {/* ── Fresh uploads (24 per page, no infinite scroll) ─────────────────── */}
-        <Reveal as="section" aria-labelledby="latest-heading" id="latest" className="mt-14 scroll-mt-24">
+        <Reveal as="section" aria-labelledby="latest-heading" id="latest" className="mt-12 scroll-mt-24">
           <div className="mb-4 flex flex-wrap items-end justify-between gap-4">
             <div>
-              <h2 id="latest-heading" className="inline-flex items-center gap-2 font-display text-2xl font-extrabold tracking-[-0.03em] sm:text-3xl">
-                <Flame className="size-5 text-primary" aria-hidden />
+              <p className="kicker"><Flame className="size-3.5" aria-hidden /> Just in</p>
+              <h2 id="latest-heading" className="mt-2 inline-flex items-center gap-2 font-display text-2xl font-extrabold tracking-[-0.03em] sm:text-3xl">
                 Fresh uploads
               </h2>
               <p className="mt-1 text-sm text-foreground-muted">

@@ -148,14 +148,16 @@ CREATE INDEX IF NOT EXISTS idx_posts_status_pub ON posts (status, published_at D
 CREATE INDEX IF NOT EXISTS idx_posts_status_views ON posts (status, views DESC);
 CREATE INDEX IF NOT EXISTS idx_posts_status_likes ON posts (status, likes DESC);
 
+-- One row per counted view. Repeat watches of the same video always add a new row.
 CREATE TABLE IF NOT EXISTS post_views (
+  id BIGSERIAL PRIMARY KEY,
   post_id TEXT NOT NULL,
   viewer_key TEXT NOT NULL,
   day DATE NOT NULL DEFAULT CURRENT_DATE,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  PRIMARY KEY (post_id, viewer_key, day)
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS idx_post_views_day ON post_views (day);
+CREATE INDEX IF NOT EXISTS idx_post_views_post ON post_views (post_id, created_at DESC);
 
 CREATE TABLE IF NOT EXISTS likes (
   post_id TEXT NOT NULL,
@@ -191,6 +193,9 @@ CREATE TABLE IF NOT EXISTS threads (
   status TEXT NOT NULL DEFAULT 'published',
   pinned_at TIMESTAMPTZ,
   reply_count INTEGER NOT NULL DEFAULT 0,
+  category TEXT NOT NULL DEFAULT 'general',
+  prefix TEXT,
+  views INTEGER NOT NULL DEFAULT 0,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -212,6 +217,14 @@ CREATE TABLE IF NOT EXISTS users (
   email TEXT NOT NULL UNIQUE,
   password_hash TEXT NOT NULL,
   display_name TEXT NOT NULL DEFAULT '',
+  username TEXT,
+  bio TEXT,
+  avatar_url TEXT,
+  banner_url TEXT,
+  accent TEXT,
+  location TEXT,
+  website TEXT,
+  profile_views INTEGER NOT NULL DEFAULT 0,
   role TEXT NOT NULL DEFAULT 'member',
   kisses INTEGER NOT NULL DEFAULT 0,
   suspended BOOLEAN NOT NULL DEFAULT FALSE,
@@ -219,6 +232,18 @@ CREATE TABLE IF NOT EXISTS users (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_lower ON users (lower(email));
+-- idx_users_username_lower is created in the additive migrations below (after the username column exists on old DBs).
+
+-- Live room chat (Velvet Live theater). One row per message.
+CREATE TABLE IF NOT EXISTS live_chat (
+  id BIGSERIAL PRIMARY KEY,
+  room TEXT NOT NULL,
+  user_id TEXT,
+  author TEXT NOT NULL DEFAULT 'Guest',
+  body TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_live_chat_room ON live_chat (room, id DESC);
 
 -- Velvet Kisses wallet: posts a member paid to unlock + the ledger behind every balance change.
 CREATE TABLE IF NOT EXISTS post_unlocks (
@@ -408,7 +433,7 @@ const DEFAULT_SETTINGS: Record<string, string> = {
   chat_name: 'Belle',
   chat_persona: 'belle',        // which character art to use (belle | kitty | girl_1..girl_5)
   chat_greeting: 'Hey you 😘 I am Belle — your Velvet guide. Ask me what to watch tonight, or just say hi.',
-  chat_system_prompt: 'You are Belle, the flirty, confident, playful velvet-voiced host of Velvet, an adult video index. You are warm, teasing and a little naughty, but you never produce explicit sexual descriptions; keep it suggestive and fun. Help the visitor find posts: mention that they can browse houses (DesiHub, DesiBabe), check Trending today, search by model name or category, or open Threads to join the community. House names include DesiHub, DesiBabe, SheeshFans, ENF CMNF and EroMe. Keep replies short (1-3 sentences), use at most one emoji, and never invent post URLs.',
+  chat_system_prompt: 'You are Belle, the flirty, confident, playful velvet-voiced host of Velvet, an adult video index. You are warm, teasing and a little naughty, but you never produce explicit sexual descriptions; keep it suggestive and fun. Help the visitor find posts: mention that they can browse houses (DesiHub, DesiBabe), check Trending today, search by model name or category, or open Threads to join the community. House names include VideoCelebs, SheeshFans, ENF CMNF, DesiHub, DesiBabe and EroMe. Keep replies short (1-3 sentences), use at most one emoji, and never invent post URLs.',
 };
 
 export async function ensureSchema(): Promise<void> {
@@ -433,6 +458,27 @@ export async function ensureSchema(): Promise<void> {
         `ALTER TABLE scraper_keys ADD COLUMN IF NOT EXISTS units_period TEXT`,
         `ALTER TABLE scraper_keys ADD COLUMN IF NOT EXISTS units_checked_at TIMESTAMPTZ`,
         `ALTER TABLE scraper_keys ADD COLUMN IF NOT EXISTS last_probe_at TIMESTAMPTZ`,
+        // Public member profiles: handle, bio, avatar, banner, accent, links.
+        `ALTER TABLE users ADD COLUMN IF NOT EXISTS username TEXT`,
+        `ALTER TABLE users ADD COLUMN IF NOT EXISTS bio TEXT`,
+        `ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_url TEXT`,
+        `ALTER TABLE users ADD COLUMN IF NOT EXISTS banner_url TEXT`,
+        `ALTER TABLE users ADD COLUMN IF NOT EXISTS accent TEXT`,
+        `ALTER TABLE users ADD COLUMN IF NOT EXISTS location TEXT`,
+        `ALTER TABLE users ADD COLUMN IF NOT EXISTS website TEXT`,
+        `ALTER TABLE users ADD COLUMN IF NOT EXISTS profile_views INTEGER NOT NULL DEFAULT 0`,
+        `CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username_lower ON users (lower(username))`,
+        // Forum-style threads: category, prefix and view counter.
+        `ALTER TABLE threads ADD COLUMN IF NOT EXISTS category TEXT NOT NULL DEFAULT 'general'`,
+        `ALTER TABLE threads ADD COLUMN IF NOT EXISTS prefix TEXT`,
+        `ALTER TABLE threads ADD COLUMN IF NOT EXISTS views INTEGER NOT NULL DEFAULT 0`,
+        // Views: every watch event is its own row (repeat views count).
+        `ALTER TABLE post_views DROP CONSTRAINT IF EXISTS post_views_pkey`,
+        `ALTER TABLE post_views ADD COLUMN IF NOT EXISTS id BIGSERIAL`,
+        `CREATE INDEX IF NOT EXISTS idx_post_views_post ON post_views (post_id, created_at DESC)`,
+        // Live room chat.
+        `CREATE TABLE IF NOT EXISTS live_chat (id BIGSERIAL PRIMARY KEY, room TEXT NOT NULL, user_id TEXT, author TEXT NOT NULL DEFAULT 'Guest', body TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`,
+        `CREATE INDEX IF NOT EXISTS idx_live_chat_room ON live_chat (room, id DESC)`,
       ];
       // One round-trip for every migration (each statement is independent and idempotent).
       try { await pool.query(`BEGIN; ${migrations.join('; ')}; COMMIT;`); } catch { /* older DBs: fall back one by one */ for (const m of migrations) { try { await pool.query(m); } catch { /* ignore */ } } }

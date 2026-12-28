@@ -13,7 +13,7 @@ import { WatchMemory } from '@/components/RecentlyViewed';
 import { WatchPlayer } from '@/components/WatchPlayer';
 import { isAdminRequest } from '@/lib/admin';
 import { getCurrentUser } from '@/lib/auth';
-import { formatCompactNumber, formatRelativeTime } from '@/lib/format';
+import { formatRelativeTime } from '@/lib/format';
 import { getPostById, likedPostIds, relatedPosts } from '@/lib/queries';
 import { getBalance, hasUnlocked } from '@/lib/wallet';
 
@@ -125,18 +125,12 @@ export default async function WatchPage({ params, searchParams }: { params: { id
 
         {/* ── Rail ──────────────────────────────────────────────────────── */}
         <aside className="space-y-6">
-          <div className="panel rounded-card p-4">
-            <p className="text-[0.65rem] font-bold uppercase tracking-[0.12em] text-foreground-subtle">Indexed from</p>
-            <p className="mt-1 font-display text-lg font-extrabold">{post.siteName}</p>
-            <dl className="mt-3 space-y-1.5 text-xs text-foreground-muted">
-              <div className="flex justify-between gap-3"><dt>Published</dt><dd className="font-semibold text-foreground">{formatRelativeTime(post.publishedAt ?? post.scrapedAt)}</dd></div>
-              <div className="flex justify-between gap-3"><dt>Indexed</dt><dd className="font-semibold text-foreground">{formatRelativeTime(post.scrapedAt)}</dd></div>
-              <div className="flex justify-between gap-3"><dt>Engagement</dt><dd className="font-semibold text-foreground">{formatCompactNumber(post.views)} views · {formatCompactNumber(post.likes)} likes</dd></div>
-            </dl>
-            <Link href={`/s/${post.siteId}`} className="mt-4 flex items-center justify-center gap-1.5 rounded-control border border-line py-2 text-xs font-bold text-foreground-muted transition-colors hover:border-primary/60 hover:text-primary">
+          {/* Banner ad slot — replaces the old "Indexed from" box. */}
+          <div className="space-y-2">
+            <Link href={`/s/${post.siteId}`} className="flex items-center justify-center gap-1.5 rounded-control border border-line py-2.5 text-xs font-bold text-foreground-muted transition-colors hover:border-primary/60 hover:text-primary">
               <Layers className="size-3.5" aria-hidden /> More from {post.siteName}
             </Link>
-            <Link href="/random" prefetch={false} className="mt-2 flex items-center justify-center gap-1.5 rounded-control border border-line py-2 text-xs font-bold text-foreground-muted transition-colors hover:border-primary/60 hover:text-primary">
+            <Link href="/random" prefetch={false} className="flex items-center justify-center gap-1.5 rounded-control border border-line py-2.5 text-xs font-bold text-foreground-muted transition-colors hover:border-primary/60 hover:text-primary">
               <Shuffle className="size-3.5" aria-hidden /> Surprise me
             </Link>
           </div>
@@ -154,9 +148,10 @@ export default async function WatchPage({ params, searchParams }: { params: { id
 
           {related.length > 0 ? (
             <section>
-              <h2 className="mb-3 font-display text-lg font-extrabold tracking-[-0.02em]">More like this</h2>
+              <h2 className="font-display text-lg font-extrabold tracking-[-0.02em]">More like this</h2>
+              <p className="mb-3 mt-0.5 text-[0.7rem] font-semibold text-foreground-subtle">More from {post.siteName} first</p>
               <div className="grid grid-cols-2 gap-x-3 gap-y-5">
-                {related.slice(0, 6).map((p) => <PostCard key={p.id} post={p} size="compact" />)}
+                {related.slice(0, 8).map((p) => <PostCard key={p.id} post={p} size="compact" />)}
               </div>
             </section>
           ) : null}

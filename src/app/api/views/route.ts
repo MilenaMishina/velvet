@@ -11,7 +11,8 @@ const COOKIE = 'velvet_visitor';
 
 /**
  * POST /api/views { postId } — called by the player after 5 seconds of playback.
- * One view per visitor per post per day (server-enforced via post_views PK).
+ * Every call inserts a new post_views row and increments the counter, so
+ * watching the same video again always adds a view.
  */
 export async function POST(request: NextRequest) {
   try {

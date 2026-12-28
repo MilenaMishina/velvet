@@ -1,35 +1,101 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 
+import { one } from '@/lib/db';
+
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 /**
- * Stream an EroMe video file to the browser.
+ * Stream an EroMe or VideoCelebs video file to the browser.
  *
- * EroMe's video hosts reject requests that do not carry their own Referer.
+ * Their video hosts reject requests that do not carry their own Referer.
  * Browsers cannot set a custom Referer for a <video> element, so the app
- * forwards the byte-range request with the required header. Only EroMe video
- * hosts are allowed (never an open proxy).
+ * forwards the byte-range request with the required header. Only these two
+ * video hosts are allowed (never an open proxy).
+ *
+ * VideoCelebs file links carry short-lived, IP-bound tokens, so for those the
+ * route takes `?post=<id>` and resolves a fresh file URL from the post's watch
+ * page on every cache miss before streaming it.
  */
-const ALLOWED_HOST = /^v\d+\.erome\.com$/i;
+const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+
+const ALLOWED_HOSTS: Array<{ test: RegExp; referer: string; origin: string }> = [
+  { test: /^v\d+\.erome\.com$/i, referer: 'https://www.erome.com/', origin: 'https://www.erome.com' },
+  { test: /^(www\.)?videocelebs\.net$/i, referer: 'https://videocelebs.net/', origin: 'https://videocelebs.net' },
+];
+
+const RESOLVE_TTL_MS = 8 * 60 * 1000;
+const resolveCache = new Map<string, { url: string; at: number }>();
+
+async function resolveVideoCelebs(postId: string, signal: AbortSignal): Promise<string | null> {
+  const hit = resolveCache.get(postId);
+  if (hit && Date.now() - hit.at < RESOLVE_TTL_MS) return hit.url;
+  try {
+    const row = await one<{ site_id: string; url: string }>('SELECT site_id, url FROM posts WHERE id = $1', [postId]);
+    if (!row || row.site_id !== 'videocelebs' || !row.url) return null;
+    const res = await fetch(row.url, {
+      headers: { 'User-Agent': UA, Accept: 'text/html,application/xhtml+xml', Referer: 'https://videocelebs.net/' },
+      cache: 'no-store',
+      signal,
+    });
+    if (!res.ok) return null;
+    const html = await res.text();
+    const grab = (key: string) => {
+      const m = html.match(new RegExp(key + ":\\s*'([^']*)'"));
+      return m ? m[1]!.replace(/&amp;/g, '&').trim() : '';
+    };
+    for (const key of ['video_alt_url', 'video_url']) {
+      const raw = grab(key);
+      if (!raw) continue;
+      try {
+        const u = new URL(raw, 'https://videocelebs.net/');
+        if (u.protocol === 'https:' && /(^|\.)videocelebs\.net$/i.test(u.hostname) && /\.(mp4|m4v|webm|mov)(\/|$)/i.test(u.pathname)) {
+          resolveCache.set(postId, { url: u.href, at: Date.now() });
+          if (resolveCache.size > 300) {
+            const oldest = resolveCache.keys().next().value;
+            if (oldest) resolveCache.delete(oldest);
+          }
+          return u.href;
+        }
+      } catch {
+        /* try the next candidate */
+      }
+    }
+  } catch (error) {
+    if (!signal.aborted) console.warn('[api/video] resolve failed:', error instanceof Error ? error.message : error);
+  }
+  return null;
+}
 
 async function forward(request: NextRequest, method: 'GET' | 'HEAD') {
-  const raw = request.nextUrl.searchParams.get('url') || '';
-  let target: URL;
-  try {
-    target = new URL(raw);
-  } catch {
-    return NextResponse.json({ error: 'A valid video URL is required.' }, { status: 400 });
+  const params = request.nextUrl.searchParams;
+  const raw = params.get('url') || '';
+  const postId = params.get('post') || '';
+
+  let target: URL | null = null;
+  if (/^[a-f0-9]{24}$/i.test(postId)) {
+    const fresh = await resolveVideoCelebs(postId, request.signal);
+    if (fresh) {
+      try { target = new URL(fresh); } catch { target = null; }
+    }
   }
-  if (target.protocol !== 'https:' || !ALLOWED_HOST.test(target.hostname)) {
+  if (!target) {
+    try {
+      target = new URL(raw);
+    } catch {
+      return NextResponse.json({ error: 'A valid video URL is required.' }, { status: 400 });
+    }
+  }
+  const allowed = ALLOWED_HOSTS.find((h) => h.test.test(target.hostname));
+  if (target.protocol !== 'https:' || !allowed) {
     return NextResponse.json({ error: 'That video host is not allowed.' }, { status: 403 });
   }
 
   const headers: Record<string, string> = {
-    Referer: 'https://www.erome.com/',
-    Origin: 'https://www.erome.com',
-    'User-Agent': request.headers.get('user-agent') || 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36',
+    Referer: allowed.referer,
+    Origin: allowed.origin,
+    'User-Agent': request.headers.get('user-agent') || UA,
     Accept: '*/*',
   };
   const range = request.headers.get('range');
@@ -51,7 +117,21 @@ async function forward(request: NextRequest, method: 'GET' | 'HEAD') {
   }
 
   if (!upstream.ok && upstream.status !== 206 && upstream.status !== 304) {
-    return NextResponse.json({ error: `Video host answered ${upstream.status}.` }, { status: upstream.status === 404 ? 404 : 502 });
+    // A cached VideoCelebs token can go stale before its TTL — resolve once more and retry.
+    if (resolveCache.has(postId) && (upstream.status === 403 || upstream.status === 404 || upstream.status === 410)) {
+      resolveCache.delete(postId);
+      const fresh = await resolveVideoCelebs(postId, request.signal);
+      if (fresh) {
+        try {
+          upstream = await fetch(fresh, { method, headers, redirect: 'follow', cache: 'no-store', signal: request.signal });
+        } catch {
+          /* fall through to the error below */
+        }
+      }
+    }
+    if (!upstream.ok && upstream.status !== 206 && upstream.status !== 304) {
+      return NextResponse.json({ error: `Video host answered ${upstream.status}.` }, { status: upstream.status === 404 ? 404 : 502 });
+    }
   }
 
   const outHeaders = new Headers();

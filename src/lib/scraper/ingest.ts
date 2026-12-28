@@ -23,7 +23,8 @@ export interface PostMediaItem {
 }
 
 export function isDirectVideoUrl(url: string): boolean {
-  return /\.(?:mp4|m4v|webm|mov)(?:[?#]|$)/i.test(url);
+  // KVS-style CDNs put a slash and token after the extension: /103594_720p.mp4/?v-acctoken=…
+  return /\.(?:mp4|m4v|webm|mov)(?:[?#/]|$)/i.test(url);
 }
 
 export interface ScrapedPostRecord {
@@ -72,6 +73,9 @@ export function buildMedia(images: string[], embeds: string[]): PostMediaItem[] 
   embeds.forEach((rawUrl, index) => {
     const uuid = embedUuid(rawUrl);
     const direct = isDirectVideoUrl(rawUrl);
+    // VideoCelebs embeds (…/embed/<id>) are resolved to a fresh file URL at play time by /api/video.
+    const vcEmbed = /^https?:\/\/(?:www\.)?videocelebs\.net\/embed\/(\d+)/i.exec(rawUrl);
+    const vcPlaceholder = vcEmbed ? `https://videocelebs.net/get_file/${vcEmbed[1]}.mp4` : null;
     const id = uuid ?? `ext-${shortHash(rawUrl)}`;
     if (usedIds.has(id)) return;
     usedIds.add(id);
@@ -82,9 +86,9 @@ export function buildMedia(images: string[], embeds: string[]): PostMediaItem[] 
     else if (images[index]) thumb = images[index]!;
     out.push({
       id,
-      kind: uuid || direct ? 'video' : 'iframe',
+      kind: uuid || direct || vcPlaceholder ? 'video' : 'iframe',
       embedUrl: rawUrl,
-      videoUrl: uuid ? `https://video.downloaddirect.xyz/${uuid}.mp4` : direct ? rawUrl : null,
+      videoUrl: uuid ? `https://video.downloaddirect.xyz/${uuid}.mp4` : direct ? rawUrl : vcPlaceholder,
       host: hostOf(rawUrl),
       thumbnailUrl: thumb,
       durationSeconds: null,

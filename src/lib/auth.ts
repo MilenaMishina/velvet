@@ -48,6 +48,8 @@ function snapshot(session: { user_id: string; email: string; display_name: strin
     id: session.user_id,
     email: session.email,
     displayName: session.display_name,
+    username: '',
+    avatarUrl: null,
     role: session.role === 'admin' ? 'admin' : 'member',
     suspended: false,
     createdAt: session.created_at,
@@ -128,7 +130,7 @@ function upstreamStatus(status: number, clientError = 502): number {
   return clientError;
 }
 
-export async function registerUser(input: { email: string; password: string; displayName?: string }): Promise<AuthOutcome> {
+export async function registerUser(input: { email: string; password: string; displayName?: string; username?: string }): Promise<AuthOutcome> {
   if (!isAuthConfigured()) return { ok: false, error: AUTH_NOT_CONFIGURED, status: 503 };
   const email = normalizeEmail(input.email);
   if (!isValidEmail(email)) return { ok: false, error: 'Enter a valid email address.' };
@@ -146,7 +148,7 @@ export async function registerUser(input: { email: string; password: string; dis
     if (Number.isFinite(raw) && raw >= 0) welcomeKisses = Math.round(raw);
   } catch { /* keep default */ }
   const created = await createAuthUser({
-    email, password: input.password, displayName,
+    email, password: input.password, displayName, username: input.username,
     role: existing.data ? 'member' : 'admin',
     kisses: welcomeKisses,
   });

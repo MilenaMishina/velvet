@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { headers } from 'next/headers';
 import { Radio } from 'lucide-react';
 
 import { LiveDirectory } from '@/components/live/LiveDirectory';
@@ -18,6 +19,9 @@ export default async function LivePage() {
   ]);
   const enabled = settings.live_enabled !== '0';
   const heading = settings.live_heading || 'Velvet Live';
+  const reqHeaders = headers();
+  const headerCountry = (reqHeaders.get('cf-ipcountry') || reqHeaders.get('x-vercel-ip-country') || reqHeaders.get('x-country-code') || '').toLowerCase();
+  const initialCountry = /^[a-z]{2}$/.test(headerCountry) && headerCountry !== 'xx' ? headerCountry : '';
 
   return (
     <div className="relative">
@@ -58,7 +62,7 @@ export default async function LivePage() {
               <p className="mt-2 max-w-md text-sm text-foreground-muted">{settings.live_message || 'Live rooms are paused for now. Check back soon.'}</p>
             </div>
           ) : feed.rooms.length > 0 ? (
-            <LiveDirectory initial={feed} affiliateUrl={settings.live_affiliate_url || ''} />
+            <LiveDirectory initial={feed} affiliateUrl={settings.live_affiliate_url || ''} initialCountry={initialCountry} />
           ) : (
             <div className="flex flex-col items-center rounded-card border border-dashed border-line-strong bg-surface/50 px-6 py-16 text-center">
               <span className="relative grid size-16 place-items-center rounded-full border border-line bg-surface">

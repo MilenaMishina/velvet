@@ -58,6 +58,8 @@ interface QueueRow {
 interface PlayerRow {
   user_id: string;
   display_name: string;
+  username?: string | null;
+  avatar_url?: string | null;
   wins: number;
   losses: number;
   draws: number;
@@ -78,7 +80,30 @@ const toMs = (v: Date | string) => new Date(v).getTime();
 const newToken = () => randomBytes(18).toString('hex');
 const cleanName = (name: string | null | undefined, fallback: string) => (name || fallback).trim().slice(0, 40) || fallback;
 
-function matchView(row: MatchRow, myToken: string): ArenaMatchView | null {
+/** Public profile bits shown next to a duelist's name (PFP + profile link). */
+export interface MiniProfile {
+  username: string | null;
+  avatarUrl: string | null;
+  profileUrl: string | null;
+}
+
+const profileLink = (username: string | null | undefined) => (username ? `/@${username}` : null);
+
+async function loadProfiles(c: PoolClient, ids: Array<string | null | undefined>): Promise<Map<string, MiniProfile>> {
+  const clean = Array.from(new Set(ids.filter((x): x is string => Boolean(x))));
+  const map = new Map<string, MiniProfile>();
+  if (!clean.length) return map;
+  try {
+    const res = await c.query<{ id: string; username: string | null; avatar_url: string | null }>(
+      `SELECT id, username, avatar_url FROM users WHERE id = ANY($1::text[])`,
+      [clean],
+    );
+    for (const r of res.rows) map.set(r.id, { username: r.username, avatarUrl: r.avatar_url, profileUrl: profileLink(r.username) });
+  } catch { /* profile extras never block matchmaking */ }
+  return map;
+}
+
+function matchView(row: MatchRow, myToken: string, profiles?: Map<string, MiniProfile>): ArenaMatchView | null {
   const side: ArenaSide | null = row.p1_token === myToken ? 1 : row.p2_token === myToken ? 2 : null;
   if (!side) return null;
   const now = Date.now();
@@ -89,10 +114,14 @@ function matchView(row: MatchRow, myToken: string): ArenaMatchView | null {
     ? (row.status === 'finished' ? Number(row.p2_score) : botScoreAt(Number(row.bot_rate), Number(row.bot_seed), Math.min(now, endsAt) - startsAt))
     : Number(row.p2_score);
   const p1Score = Number(row.p1_score);
-  const you = side === 1 ? { name: row.p1_name, score: p1Score } : { name: row.p2_name, score: botScore };
+  const p1 = row.p1_user_id ? profiles?.get(row.p1_user_id) : undefined;
+  const p2 = row.p2_user_id ? profiles?.get(row.p2_user_id) : undefined;
+  const p1Bits = { username: p1?.username ?? null, avatarUrl: p1?.avatarUrl ?? null, profileUrl: p1?.profileUrl ?? null };
+  const p2Bits = { username: p2?.username ?? null, avatarUrl: p2?.avatarUrl ?? null, profileUrl: p2?.profileUrl ?? null };
+  const you = side === 1 ? { name: row.p1_name, score: p1Score, ...p1Bits } : { name: row.p2_name, score: botScore, ...p2Bits };
   const opp = side === 1
-    ? { name: row.p2_name, score: botScore, isBot: row.mode === 'bot' }
-    : { name: row.p1_name, score: p1Score, isBot: false };
+    ? { name: row.p2_name, score: botScore, isBot: row.mode === 'bot', ...p2Bits }
+    : { name: row.p1_name, score: p1Score, isBot: false, ...p1Bits };
   const winner = row.winner === 0 || row.winner === 1 || row.winner === 2 ? row.winner : null;
   return {
     id: row.id,
@@ -374,7 +403,8 @@ export async function arenaJoinQueue(user: { id: string; displayName: string }):
     const paired = await tryPairLocked(c, me);
     if (paired) {
       await c.query(`DELETE FROM arena_queue WHERE user_id = $1`, [user.id]);
-      return { state: 'matched', match: matchView(paired, paired.p1_token)! };
+      const profiles = await loadProfiles(c, [paired.p1_user_id, paired.p2_user_id]);
+      return { state: 'matched', match: matchView(paired, paired.p1_token, profiles)! };
     }
     return { state: 'searching', waitedMs: 0, online: await queueCount(c, user.id) };
   });
@@ -395,13 +425,15 @@ export async function arenaQueueStatus(user: { id: string; displayName: string }
       if (paired) {
         await c.query(`DELETE FROM arena_queue WHERE user_id = $1`, [user.id]);
         const token = paired.p1_user_id === user.id ? paired.p1_token : paired.p2_token;
-        return { state: 'matched', match: matchView(paired, token)! };
+        const profiles = await loadProfiles(c, [paired.p1_user_id, paired.p2_user_id]);
+        return { state: 'matched', match: matchView(paired, token, profiles)! };
       }
       const waited = Date.now() - toMs(me.joined_at);
       if (waited >= ARENA_SEARCH_MS) {
         await c.query(`DELETE FROM arena_queue WHERE user_id = $1`, [user.id]);
         const row = await createBotRow(c, user.id, name);
-        return { state: 'matched', match: matchView(row, row.p1_token)! };
+        const profiles = await loadProfiles(c, [user.id]);
+        return { state: 'matched', match: matchView(row, row.p1_token, profiles)! };
       }
       return { state: 'searching', waitedMs: waited, online: await queueCount(c, user.id) };
     }
@@ -417,7 +449,8 @@ export async function arenaQueueStatus(user: { id: string; displayName: string }
     if (recent.rows[0]) {
       const row = recent.rows[0];
       const token = row.p1_user_id === user.id ? row.p1_token : row.p2_token;
-      return { state: 'matched', match: matchView(row, token)! };
+      const profiles = await loadProfiles(c, [row.p1_user_id, row.p2_user_id]);
+      return { state: 'matched', match: matchView(row, token, profiles)! };
     }
     return { state: 'idle', online: await queueCount(c) };
   });
@@ -438,7 +471,8 @@ export async function arenaStartBot(
     await c.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [MM_LOCK]);
     if (user) await c.query(`DELETE FROM arena_queue WHERE user_id = $1`, [user.id]);
     const row = await createBotRow(c, user?.id ?? null, displayName);
-    return { match: matchView(row, row.p1_token)! };
+    const profiles = await loadProfiles(c, [user?.id ?? null]);
+    return { match: matchView(row, row.p1_token, profiles)! };
   });
 }
 
@@ -447,7 +481,9 @@ export async function arenaGetMatch(id: string, token: string): Promise<ArenaMat
   await ensureSchema();
   return tx(async (c) => {
     const row = await loadMatchLocked(c, id, token);
-    return row ? matchView(row, token) : null;
+    if (!row) return null;
+    const profiles = await loadProfiles(c, [row.p1_user_id, row.p2_user_id]);
+    return matchView(row, token, profiles);
   });
 }
 
@@ -475,14 +511,19 @@ export async function arenaSubmitScore(id: string, token: string, rawScore: unkn
         row = upd.rows[0];
       }
     }
-    return matchView(row, token);
+    const profiles = await loadProfiles(c, [row.p1_user_id, row.p2_user_id]);
+    return matchView(row, token, profiles);
   });
 }
 
 function toEntry(row: PlayerRow): ArenaLeaderEntry {
+  const username = row.username ?? null;
   return {
     userId: row.user_id,
     displayName: cleanName(row.display_name, 'Player'),
+    username,
+    avatarUrl: row.avatar_url ?? null,
+    profileUrl: profileLink(username),
     wins: Number(row.wins) || 0,
     losses: Number(row.losses) || 0,
     draws: Number(row.draws) || 0,
@@ -498,9 +539,11 @@ async function loadWeeklyBoard(viewerId?: string): Promise<ArenaWeeklyBoard> {
   const weekEndsAt = new Date(start.getTime() + 7 * 24 * 3600 * 1000).getTime();
   const cap = 10;
   const [topRes, meRes, lastWeekKeyRes] = await Promise.all([
-    query<{ user_id: string; display_name: string; score: number; matches: number }>(
+    query<{ user_id: string; display_name: string; username: string | null; avatar_url: string | null; score: number; matches: number }>(
       `SELECT s.user_id,
               COALESCE(NULLIF(MAX(ap.display_name), ''), NULLIF(MAX(u.display_name), ''), 'Player') AS display_name,
+              MAX(u.username) AS username,
+              MAX(u.avatar_url) AS avatar_url,
               SUM(s.score)::int AS score,
               COUNT(*)::int AS matches
        FROM arena_score_events s
@@ -548,6 +591,9 @@ async function loadWeeklyBoard(viewerId?: string): Promise<ArenaWeeklyBoard> {
     rank: i + 1,
     userId: r.user_id,
     displayName: cleanName(r.display_name, 'Player'),
+    username: r.username ?? null,
+    avatarUrl: r.avatar_url ?? null,
+    profileUrl: profileLink(r.username),
     score: Number(r.score) || 0,
     matches: Number(r.matches) || 0,
     isMe: Boolean(viewerId && r.user_id === viewerId),
@@ -624,9 +670,9 @@ export async function arenaLeaderboard(limit = 10, viewerId?: string): Promise<A
 
   const [rows, weekly, me] = await Promise.all([
     query<PlayerRow>(
-      `SELECT * FROM arena_players
-       WHERE wins > 0 OR matches > 0
-       ORDER BY wins DESC, best_score DESC, matches ASC, updated_at ASC
+      `SELECT ap.*, u.username, u.avatar_url FROM arena_players ap LEFT JOIN users u ON u.id = ap.user_id
+       WHERE ap.wins > 0 OR ap.matches > 0
+       ORDER BY ap.wins DESC, ap.best_score DESC, ap.matches ASC, ap.updated_at ASC
        LIMIT $1`,
       [cap],
     ),
@@ -638,6 +684,9 @@ export async function arenaLeaderboard(limit = 10, viewerId?: string): Promise<A
 
 export async function arenaUserStats(userId: string): Promise<ArenaLeaderEntry | null> {
   await ensureSchema();
-  const res = await query<PlayerRow>(`SELECT * FROM arena_players WHERE user_id = $1`, [userId]);
+  const res = await query<PlayerRow>(
+    `SELECT ap.*, u.username, u.avatar_url FROM arena_players ap LEFT JOIN users u ON u.id = ap.user_id WHERE ap.user_id = $1`,
+    [userId],
+  );
   return res.rows[0] ? toEntry(res.rows[0]) : null;
 }

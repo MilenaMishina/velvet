@@ -8,7 +8,7 @@ import type { ScrapedPostRecord } from '@/lib/scraper/ingest';
  * bot-challenge clearance, listing/sitemap/API fetch) runs inside Browserless.
  */
 
-export type CloudAdapter = 'sheeshfans' | 'enfcmnf' | 'erome';
+export type CloudAdapter = 'sheeshfans' | 'enfcmnf' | 'erome' | 'videocelebs';
 
 export interface AdapterSite {
   id: string;
@@ -18,7 +18,7 @@ export interface AdapterSite {
 
 export function cloudAdapterOf(site: AdapterSite): CloudAdapter | null {
   const raw = site.scrape_config?.adapter;
-  return raw === 'sheeshfans' || raw === 'enfcmnf' || raw === 'erome' ? raw : null;
+  return raw === 'sheeshfans' || raw === 'enfcmnf' || raw === 'erome' || raw === 'videocelebs' ? raw : null;
 }
 
 interface AdapterOutput {

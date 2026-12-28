@@ -23,8 +23,8 @@ export interface ArenaMatchView {
   status: 'live' | 'finished';
   side: ArenaSide;
   token: string;
-  you: { name: string; score: number };
-  opp: { name: string; score: number; isBot: boolean };
+  you: { name: string; score: number; username?: string | null; avatarUrl?: string | null; profileUrl?: string | null };
+  opp: { name: string; score: number; isBot: boolean; username?: string | null; avatarUrl?: string | null; profileUrl?: string | null };
   botRate?: number;
   botSeed?: number;
   startsAt: number;
@@ -37,6 +37,9 @@ export interface ArenaMatchView {
 export interface ArenaLeaderEntry {
   userId: string;
   displayName: string;
+  username?: string | null;
+  avatarUrl?: string | null;
+  profileUrl?: string | null;
   wins: number;
   losses: number;
   draws: number;
@@ -56,6 +59,9 @@ export interface ArenaWeeklyEntry {
   rank: number;
   userId: string;
   displayName: string;
+  username?: string | null;
+  avatarUrl?: string | null;
+  profileUrl?: string | null;
   score: number;
   matches: number;
   isMe?: boolean;
@@ -65,6 +71,9 @@ export interface ArenaWeeklyWinner {
   rank: number;
   userId: string;
   displayName: string;
+  username?: string | null;
+  avatarUrl?: string | null;
+  profileUrl?: string | null;
   score: number;
   kisses: number;
 }

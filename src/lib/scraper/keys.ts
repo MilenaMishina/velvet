@@ -72,6 +72,7 @@ export function maskKey(key: string): string {
 
 export async function listMaskedKeys(): Promise<MaskedKey[]> {
   await ensureSchema();
+  await syncKeyUsage().catch(() => {});
   const res = await query<ScraperKey & { created_at: string }>(
     `SELECT id, label, api_key, provider, enabled, status, priority, last_used_at::text, last_error, created_at::text,
             units_limit, units_used, units_period, units_checked_at::text
@@ -192,6 +193,78 @@ export async function markKey(id: number, status: 'ok' | 'exhausted' | 'invalid'
   await query(`UPDATE scraper_keys SET status = $1, last_error = $2, units_checked_at = NOW() WHERE id = $3`, [status, reason.slice(0, 400), id]);
 }
 
+/**
+ * Live usage straight from Browserless: GET https://api.browserless.io/v1/account/usage?token=…
+ * Returns the real units included / used / remaining for the key's billing period.
+ */
+export interface LiveKeyUsage {
+  included: number;
+  used: number;
+  remaining: number;
+  period: string | null;
+  periodEnd: string | null;
+}
+
+export async function fetchLiveUsage(apiKey: string): Promise<LiveKeyUsage | null> {
+  try {
+    const res = await fetch(`https://api.browserless.io/v1/account/usage?token=${encodeURIComponent(apiKey)}`, {
+      headers: { Accept: 'application/json' },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(9000),
+    });
+    if (!res.ok) return null;
+    const json = (await res.json()) as {
+      units?: { included?: unknown; used?: unknown; remaining?: unknown };
+      billingPeriod?: { start?: string; end?: string };
+    };
+    const included = Number(json?.units?.included);
+    const used = Number(json?.units?.used);
+    if (!Number.isFinite(included) || !Number.isFinite(used)) return null;
+    const remainingRaw = Number(json?.units?.remaining);
+    const remaining = Number.isFinite(remainingRaw) ? remainingRaw : Math.max(0, included - used);
+    const start = json?.billingPeriod?.start ? new Date(json.billingPeriod.start) : null;
+    // Month key (YYYY-MM) so it lines up with currentPeriod() in listMaskedKeys().
+    const period = start && Number.isFinite(start.getTime()) ? start.toISOString().slice(0, 7) : null;
+    return { included, used, remaining, period, periodEnd: json?.billingPeriod?.end ?? null };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Push the real Browserless usage into `scraper_keys` so the admin console always
+ * shows the true number of units left (not a local estimate). Throttled to one
+ * network read per key every 45 seconds; callers can force a refresh.
+ */
+export async function syncKeyUsage(force = false): Promise<void> {
+  const g = globalThis as unknown as { __velvetKeySync?: Promise<void> };
+  if (g.__velvetKeySync) return g.__velvetKeySync;
+  g.__velvetKeySync = (async () => {
+    await ensureSchema();
+    const res = await query<{ id: number; api_key: string; units_checked_at: string | null }>(
+      `SELECT id, api_key, units_checked_at::text AS units_checked_at FROM scraper_keys`,
+    );
+    await Promise.all(res.rows.map(async (k) => {
+      const checked = k.units_checked_at ? Date.parse(k.units_checked_at) : 0;
+      if (!force && Number.isFinite(checked) && Date.now() - checked < 45_000) return;
+      const usage = await fetchLiveUsage(k.api_key);
+      if (!usage) return;
+      await query(
+        `UPDATE scraper_keys
+         SET units_limit = $2::int, units_used = $3::int, units_period = $4::text, units_checked_at = NOW(),
+             status = CASE
+               WHEN status = 'invalid' THEN 'invalid'
+               WHEN $3::int >= $2::int THEN 'exhausted'
+               WHEN status = 'exhausted' THEN 'ok'
+               ELSE status END
+         WHERE id = $1::int`,
+        [k.id, Math.max(0, Math.round(usage.included)), Math.max(0, Math.round(usage.used)), usage.period ?? currentPeriod()],
+      );
+    }));
+  })().finally(() => { g.__velvetKeySync = undefined; });
+  return g.__velvetKeySync;
+}
+
 export async function resetExhaustedKeys(): Promise<number> {
   await ensureSchema();
   const res = await query(`UPDATE scraper_keys SET status = 'ok', last_error = NULL WHERE status = 'exhausted' AND enabled = TRUE`);
@@ -200,6 +273,7 @@ export async function resetExhaustedKeys(): Promise<number> {
 
 export async function keyPoolSummary(): Promise<{ total: number; ok: number; exhausted: number; invalid: number; disabled: number; unitsRemaining: number }> {
   await ensureSchema();
+  await syncKeyUsage().catch(() => {});
   const period = currentPeriod();
   const res = await query<{ total: number; ok: number; exhausted: number; invalid: number; disabled: number; units_remaining: number }>(
     `SELECT COUNT(*)::int AS total,

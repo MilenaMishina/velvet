@@ -125,6 +125,11 @@ export function countryName(code: string): string {
   return COUNTRY_BY_CODE.get(key) || key.toUpperCase();
 }
 
+/** Same-origin proxy URL for a Stripchat snapshot (their CDN blocks cross-origin <img> on many edges). */
+export function liveImage(url: string): string {
+  return url ? `/api/live/img?u=${encodeURIComponent(url)}` : '';
+}
+
 export function isValidCountry(code: string): boolean {
   return /^[a-z]{2}$/.test(code);
 }

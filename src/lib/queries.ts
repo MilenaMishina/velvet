@@ -77,12 +77,17 @@ export interface ThreadItem {
   id: string;
   userId: string;
   authorName: string;
+  authorUsername: string | null;
+  authorAvatar: string | null;
   title: string;
   body: string;
   imageUrl: string | null;
   status: string;
   pinnedAt: string | null;
   replyCount: number;
+  views: number;
+  category: string;
+  prefix: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -92,6 +97,8 @@ export interface ThreadReply {
   threadId: string;
   userId: string;
   authorName: string;
+  authorUsername: string | null;
+  authorAvatar: string | null;
   body: string;
   status: string;
   createdAt: string;
@@ -285,18 +292,36 @@ async function getPostByIdUncached(id: string): Promise<(PostCard & { postDescri
   return { ...base, postDescription: r.post_description == null ? null : String(r.post_description), siteDomain: String(r.site_domain) };
 }
 
+/**
+ * Recommendation engine for "More like this".
+ * Primary list = the SAME house only, ranked by shared tags then freshness.
+ * Only when the house has fewer posts than the limit do we top up with
+ * tag-matching posts from other houses.
+ */
 export async function relatedPosts(post: PostCard, limit = 8): Promise<PostCard[]> {
-  return cached('related:' + post.id + ':' + limit, 60_000, () => relatedPostsUncached(post, limit));
+  return cached('related:v2:' + post.id + ':' + limit, 60_000, () => relatedPostsUncached(post, limit));
 }
 
 async function relatedPostsUncached(post: PostCard, limit: number): Promise<PostCard[]> {
+  const cats = post.categories.slice(0, 10);
   const rows = await many<Row>(
     `SELECT ${POST_SELECT}
-     WHERE p.status = 'published' AND p.id <> $1 AND (p.site_id = $2 OR p.categories ?| $3::text[])
-     ORDER BY (p.site_id = $2) DESC, COALESCE(p.published_at, p.scraped_at) DESC LIMIT $4`,
-    [post.id, post.siteId, post.categories.slice(0, 8), limit],
+     WHERE p.status = 'published' AND p.id <> $1 AND p.site_id = $2
+     ORDER BY (p.category_slugs ?| $3::text[]) DESC, p.likes DESC, COALESCE(p.published_at, p.scraped_at) DESC LIMIT $4`,
+    [post.id, post.siteId, cats, limit],
   );
-  return rows.map((r) => publicCard(rowToPost(r)));
+  let items = rows.map((r) => publicCard(rowToPost(r)));
+  if (items.length < limit) {
+    const fill = await many<Row>(
+      `SELECT ${POST_SELECT}
+       WHERE p.status = 'published' AND p.id <> $1 AND p.site_id <> $2
+         AND (p.category_slugs ?| $3::text[] OR $3::text[] = '{}'::text[])
+       ORDER BY (p.category_slugs ?| $3::text[]) DESC, p.likes DESC, COALESCE(p.published_at, p.scraped_at) DESC LIMIT $4`,
+      [post.id, post.siteId, cats, limit - items.length],
+    );
+    items = items.concat(fill.map((r) => publicCard(rowToPost(r))));
+  }
+  return items;
 }
 
 export async function getPinned(limit = 6): Promise<PostCard[]> {
@@ -370,47 +395,100 @@ async function listGalleryUncached(onlyPublished: boolean): Promise<GalleryItem[
 function rowToThread(r: Row): ThreadItem {
   return {
     id: String(r.id), userId: String(r.user_id), authorName: String(r.author_name || 'Member'),
+    authorUsername: r.author_username == null ? null : String(r.author_username),
+    authorAvatar: r.author_avatar == null ? null : String(r.author_avatar),
     title: String(r.title), body: String(r.body ?? ''), imageUrl: r.image_url == null ? null : String(r.image_url),
     status: String(r.status ?? 'published'), pinnedAt: r.pinned_at ? new Date(String(r.pinned_at)).toISOString() : null,
-    replyCount: Number(r.reply_count ?? 0), createdAt: new Date(String(r.created_at)).toISOString(),
+    replyCount: Number(r.reply_count ?? 0), views: Number(r.views ?? 0),
+    category: String(r.category ?? 'general') || 'general', prefix: r.prefix == null ? null : String(r.prefix),
+    createdAt: new Date(String(r.created_at)).toISOString(),
     updatedAt: new Date(String(r.updated_at ?? r.created_at)).toISOString(),
   };
 }
+
+const THREAD_SELECT = `t.id, t.user_id, t.author_name, t.title, t.body, t.image_url, t.status, t.pinned_at, t.reply_count, t.views, t.category, t.prefix, t.created_at, t.updated_at, u.username AS author_username, u.avatar_url AS author_avatar`;
 
 /** Threads feed — pinned first, then newest. */
 export async function listThreads(onlyPublished = true): Promise<ThreadItem[]> {
   await ensureBooted();
   return cached('threads:' + (onlyPublished ? 'pub' : 'all'), 20_000, async () => {
-    const rows = await many<Row>(`SELECT id, user_id, author_name, title, body, image_url, status, pinned_at, reply_count, created_at, updated_at FROM threads ${onlyPublished ? `WHERE status = 'published'` : ''} ORDER BY (pinned_at IS NOT NULL) DESC, pinned_at DESC NULLS LAST, created_at DESC LIMIT 120`);
+    const rows = await many<Row>(
+      `SELECT ${THREAD_SELECT} FROM threads t LEFT JOIN users u ON u.id = t.user_id
+       ${onlyPublished ? `WHERE t.status = 'published'` : ''}
+       ORDER BY (t.pinned_at IS NOT NULL) DESC, t.pinned_at DESC NULLS LAST, t.created_at DESC LIMIT 150`,
+    );
     return rows.map(rowToThread);
+  });
+}
+
+export interface ForumStats {
+  members: number;
+  threads: number;
+  replies: number;
+  newestMember: { displayName: string; username: string | null; avatarUrl: string | null; createdAt: string } | null;
+  topPosters: Array<{ displayName: string; username: string | null; avatarUrl: string | null; threads: number }>;
+  latestPosts: Array<{ threadId: string; threadTitle: string; authorName: string; authorUsername: string | null; createdAt: string }>;
+}
+
+/** Board statistics for the BHW-style forum sidebar. */
+export async function getForumStats(): Promise<ForumStats> {
+  await ensureBooted();
+  return cached('forum-stats', 20_000, async () => {
+    const [counts, newest, posters, latest] = await Promise.all([
+      one<{ members: number; threads: number; replies: number }>(`
+        SELECT (SELECT COUNT(*)::int FROM users WHERE suspended = FALSE) AS members,
+               (SELECT COUNT(*)::int FROM threads WHERE status = 'published') AS threads,
+               (SELECT COUNT(*)::int FROM thread_replies WHERE status = 'published') AS replies`),
+      one<Row>(`SELECT display_name, username, avatar_url, created_at FROM users WHERE suspended = FALSE ORDER BY created_at DESC LIMIT 1`),
+      many<Row>(`SELECT t.user_id, COALESCE(MAX(u.display_name), MAX(t.author_name), 'Member') AS display_name, MAX(u.username) AS username, MAX(u.avatar_url) AS avatar_url, COUNT(*)::int AS n
+                 FROM threads t LEFT JOIN users u ON u.id = t.user_id WHERE t.status = 'published' GROUP BY t.user_id ORDER BY n DESC, MAX(t.created_at) DESC LIMIT 5`),
+      many<Row>(`SELECT t.id, t.title, t.author_name, u.username, t.created_at FROM threads t LEFT JOIN users u ON u.id = t.user_id WHERE t.status = 'published' ORDER BY t.created_at DESC LIMIT 5`),
+    ]);
+    return {
+      members: Number(counts?.members ?? 0), threads: Number(counts?.threads ?? 0), replies: Number(counts?.replies ?? 0),
+      newestMember: newest ? { displayName: String(newest.display_name || 'Member'), username: newest.username == null ? null : String(newest.username), avatarUrl: newest.avatar_url == null ? null : String(newest.avatar_url), createdAt: new Date(String(newest.created_at)).toISOString() } : null,
+      topPosters: posters.map((p) => ({ displayName: String(p.display_name || 'Member'), username: p.username == null ? null : String(p.username), avatarUrl: p.avatar_url == null ? null : String(p.avatar_url), threads: Number(p.n ?? 0) })),
+      latestPosts: latest.map((l) => ({ threadId: String(l.id), threadTitle: String(l.title), authorName: String(l.author_name || 'Member'), authorUsername: l.username == null ? null : String(l.username), createdAt: new Date(String(l.created_at)).toISOString() })),
+    };
   });
 }
 
 export async function getThread(id: string): Promise<{ thread: ThreadItem; replies: ThreadReply[] } | null> {
   await ensureBooted();
   return cached('thread:' + id, 12_000, async () => {
-    const r = await one<Row>(`SELECT id, user_id, author_name, title, body, image_url, status, pinned_at, reply_count, created_at, updated_at FROM threads WHERE id = $1`, [id]);
+    const r = await one<Row>(`SELECT ${THREAD_SELECT} FROM threads t LEFT JOIN users u ON u.id = t.user_id WHERE t.id = $1`, [id]);
     if (!r) return null;
-    const replyRows = await many<Row>(`SELECT id, thread_id, user_id, author_name, body, status, created_at FROM thread_replies WHERE thread_id = $1 AND status = 'published' ORDER BY created_at ASC LIMIT 200`, [id]);
+    // A read counts as a thread view; the cached payload keeps this cheap.
+    await query(`UPDATE threads SET views = views + 1 WHERE id = $1`, [id]).catch(() => {});
+    const replyRows = await many<Row>(
+      `SELECT r.id, r.thread_id, r.user_id, r.author_name, r.body, r.status, r.created_at, u.username AS author_username, u.avatar_url AS author_avatar
+       FROM thread_replies r LEFT JOIN users u ON u.id = r.user_id
+       WHERE r.thread_id = $1 AND r.status = 'published' ORDER BY r.created_at ASC LIMIT 200`,
+      [id],
+    );
+    const thread = rowToThread(r);
+    thread.views += 1;
     return {
-      thread: rowToThread(r),
+      thread,
       replies: replyRows.map((x) => ({
         id: String(x.id), threadId: String(x.thread_id), userId: String(x.user_id), authorName: String(x.author_name || 'Member'),
+        authorUsername: x.author_username == null ? null : String(x.author_username),
+        authorAvatar: x.author_avatar == null ? null : String(x.author_avatar),
         body: String(x.body), status: String(x.status ?? 'published'), createdAt: new Date(String(x.created_at)).toISOString(),
       })),
     };
   });
 }
 
-/** Count a view once the player (video or embedded frame) has been watched for >= 5 seconds. */
+/**
+ * Count a view once the player has been watched for >= 5 seconds.
+ * Every watch adds a new row, so watching the same video again always counts.
+ */
 export async function recordView(postId: string, viewerKey: string): Promise<{ counted: boolean; views: number; found: boolean }> {
   const result = await tx(async (c) => {
     const post = await c.query<{ views: number }>(`SELECT views FROM posts WHERE id = $1 AND status = 'published' FOR UPDATE`, [postId]);
     if (!post.rows[0]) return { counted: false, views: 0, found: false };
-    const inserted = await c.query<{ post_id: string }>(
-      `INSERT INTO post_views (post_id, viewer_key) VALUES ($1, $2)
-       ON CONFLICT (post_id, viewer_key, day) DO NOTHING RETURNING post_id`, [postId, viewerKey]);
-    if (!inserted.rows[0]) return { counted: false, views: Number(post.rows[0].views) || 0, found: true };
+    await c.query(`INSERT INTO post_views (post_id, viewer_key) VALUES ($1, $2)`, [postId, viewerKey]);
     const updated = await c.query<{ views: number }>(`UPDATE posts SET views = views + 1 WHERE id = $1 RETURNING views`, [postId]);
     return { counted: true, views: Number(updated.rows[0]?.views ?? 0), found: true };
   });

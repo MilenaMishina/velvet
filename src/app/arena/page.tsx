@@ -1,8 +1,9 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { ArrowRight, Bot, Flame, Heart, Lock, Play, ShieldCheck, Sparkles, Swords, Timer, Trophy, Users } from 'lucide-react';
+import { ArrowRight, Bot, Flame, Heart, Play, ShieldCheck, Sparkles, Swords, Timer, Trophy, Users } from 'lucide-react';
 
 import { ArenaCountdown } from '@/components/arena/ArenaCountdown';
+import { ArenaShowcase } from '@/components/arena/ArenaShowcase';
 import { KissIcon } from '@/components/KissIcon';
 import { arenaLeaderboard } from '@/lib/arena';
 import { getCurrentUser } from '@/lib/auth';
@@ -13,12 +14,9 @@ import { cn } from '@/lib/utils';
 export const metadata: Metadata = {
   title: 'Arena',
   description:
-    'Velvet Arena — quick, tactile 18+ mini-games. Jiggle Duel is live now. Every game feeds one weekly leaderboard, with Kisses rewards for the top 3 every Monday.',
+    'Velvet Arena — Jiggle Duel, a 30-second real-skin physics duel. Every game feeds one weekly leaderboard, with Kisses rewards for the top 3 every Monday.',
 };
 export const dynamic = 'force-dynamic';
-
-const GAME_CARD_CLASS =
-  'group relative flex min-h-[15.5rem] flex-col overflow-hidden rounded-[1.6rem] border p-5 transition-all duration-300';
 
 function fmtWeek(iso: string): string {
   const d = new Date(`${iso}T00:00:00Z`);
@@ -32,6 +30,17 @@ function fmtPayout(ms: number): string {
     month: 'short',
     timeZone: 'UTC',
   });
+}
+
+function PlayerDot({ name, avatarUrl, accent }: { name: string; avatarUrl?: string | null; accent: string }) {
+  return (
+    <span
+      className="grid size-8 shrink-0 place-items-center overflow-hidden rounded-full text-[0.68rem] font-extrabold text-white"
+      style={{ background: `linear-gradient(140deg, ${accent}, #6d28d9)` }}
+    >
+      {avatarUrl ? <img src={avatarUrl} alt="" className="size-full object-cover" loading="lazy" /> : name.trim().charAt(0).toUpperCase() || 'V'}
+    </span>
+  );
 }
 
 export default async function ArenaPage() {
@@ -75,109 +84,85 @@ export default async function ArenaPage() {
             <span className="signal-text bg-[length:200%_auto] animate-[brandSheen_7s_ease-in-out_infinite]">Velvet Arena</span>
           </h1>
           <p className="mt-2 max-w-2xl text-sm leading-relaxed text-foreground-muted">
-            Quick, tactile mini-games built into Velvet. Every game feeds one weekly leaderboard — finish in the top 3
+            Quick, tactile mini-games built into Velvet. Every round feeds one weekly leaderboard — finish in the top 3
             before Sunday closes and win Kisses.
           </p>
         </header>
 
-        {/* ── Games (compact cards, ready for more titles) ─────────────────── */}
-        <section aria-labelledby="games-heading" className="mt-8">
-          <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <h2 id="games-heading" className="font-display text-2xl font-extrabold tracking-tight">Games</h2>
-              <p className="mt-1 text-sm text-foreground-muted">One live now — more dropping soon. Every game feeds the same weekly score.</p>
-            </div>
-            <span className="inline-flex items-center gap-1.5 rounded-pill border border-line bg-surface/70 px-3 py-1.5 text-[0.66rem] font-bold text-foreground-muted">
-              <span className="relative flex size-1.5" aria-hidden>
-                <span className="absolute inline-flex size-full animate-ping rounded-full bg-success opacity-70" />
-                <span className="relative inline-flex size-1.5 rounded-full bg-success" />
+        {/* ── The game: one hero card with a live 3D torso on the right half ── */}
+        <section aria-labelledby="game-heading" className="arena-hero mt-8 grid overflow-hidden lg:grid-cols-[1.02fr_1fr]">
+          {/* Copy / CTA */}
+          <div className="relative z-10 flex flex-col justify-center gap-4 p-6 sm:p-8 lg:p-10">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-pill border border-white/15 bg-white/[0.06] px-3 py-1 text-[0.6rem] font-extrabold uppercase tracking-[0.16em] text-white/75 backdrop-blur">
+                Game 01 · Duel
               </span>
-              1 game live
-            </span>
+              <span className="inline-flex items-center gap-1.5 rounded-pill border border-success/45 bg-success/15 px-3 py-1 text-[0.6rem] font-extrabold uppercase tracking-[0.16em] text-success">
+                <span className="relative flex size-1.5" aria-hidden>
+                  <span className="absolute inline-flex size-full animate-ping rounded-full bg-success opacity-70" />
+                  <span className="relative inline-flex size-1.5 rounded-full bg-success" />
+                </span>
+                Live now
+              </span>
+            </div>
+
+            <div>
+              <h2 id="game-heading" className="font-display text-4xl font-extrabold leading-[0.95] tracking-[-0.04em] text-white sm:text-6xl">
+                Jiggle <span className="signal-text bg-[length:200%_auto] animate-[brandSheen_7s_ease-in-out_infinite]">Duel</span>
+              </h2>
+              <p className="mt-2 text-[0.72rem] font-extrabold uppercase tracking-[0.2em] text-white/55">30-second tap battle</p>
+            </div>
+
+            <p className="max-w-md text-sm leading-relaxed text-white/70">
+              Out-tap live rivals or the AI in a 30-second round. Pick the skin tone, outfit and bounce, hammer her
+              breasts to score, and watch every point climb the weekly board.
+            </p>
+
+            <ul className="flex flex-wrap gap-2 text-[0.7rem] font-bold text-white/75">
+              <li className="inline-flex items-center gap-1.5 rounded-pill border border-white/12 bg-white/[0.05] px-3 py-1.5"><Timer className="size-3.5 text-primary" aria-hidden /> 30s rounds</li>
+              <li className="inline-flex items-center gap-1.5 rounded-pill border border-white/12 bg-white/[0.05] px-3 py-1.5"><Bot className="size-3.5 text-primary" aria-hidden /> AI + live PvP</li>
+              <li className="inline-flex items-center gap-1.5 rounded-pill border border-white/12 bg-white/[0.05] px-3 py-1.5"><Sparkles className="size-3.5 text-primary" aria-hidden /> Real-skin physics</li>
+              <li className="inline-flex items-center gap-1.5 rounded-pill border border-white/12 bg-white/[0.05] px-3 py-1.5"><Trophy className="size-3.5 text-brass" aria-hidden /> Weekly Kisses</li>
+            </ul>
+
+            <div className="mt-1 flex flex-wrap items-center gap-3">
+              <Link
+                href="/arena/jiggle-duel"
+                className="signal-gradient inline-flex items-center gap-2 rounded-pill px-6 py-3 text-sm font-extrabold text-primary-foreground shadow-glow transition-transform hover:-translate-y-0.5 hover:scale-[1.02] active:scale-95"
+              >
+                <Play className="size-4 fill-current" aria-hidden /> Play Jiggle Duel
+              </Link>
+              <a href="#weekly" className="inline-flex items-center gap-1.5 rounded-pill border border-white/15 bg-white/[0.04] px-5 py-3 text-sm font-bold text-white/80 transition-colors hover:border-white/35 hover:text-white">
+                Weekly leaderboard <ArrowRight className="size-4" aria-hidden />
+              </a>
+            </div>
+
+            <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[0.7rem] font-semibold text-white/50">
+              <span className="inline-flex items-center gap-1.5"><Users className="size-3.5" aria-hidden /> {online} in queue</span>
+              <span className="inline-flex items-center gap-1.5"><ShieldCheck className="size-3.5 text-primary" aria-hidden /> No download · plays in your browser</span>
+            </p>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            {/* Jiggle Duel — one compact card among future games */}
-            <Link
-              href="/arena/jiggle-duel"
-              aria-label="Play Jiggle Duel"
-              className={cn(
-                GAME_CARD_CLASS,
-                'border-primary/35 bg-surface/80 shadow-lifted hover:-translate-y-0.5 hover:border-primary/70 hover:shadow-glow',
-              )}
-            >
-              <div aria-hidden className="pointer-events-none absolute -right-16 -top-16 size-44 rounded-full bg-primary/20 blur-3xl transition-opacity group-hover:opacity-100" />
-              <div className="relative flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-2 rounded-pill border border-line bg-surface-raised/70 px-2.5 py-1 text-[0.58rem] font-extrabold uppercase tracking-[0.16em] text-foreground-muted">
-                  Game 01 · Duel
-                </span>
-                <span className="inline-flex items-center gap-1.5 rounded-pill border border-success/40 bg-success/10 px-2.5 py-1 text-[0.58rem] font-extrabold uppercase tracking-[0.16em] text-success">
-                  <span className="relative flex size-1.5" aria-hidden>
-                    <span className="absolute inline-flex size-full animate-ping rounded-full bg-success opacity-70" />
-                    <span className="relative inline-flex size-1.5 rounded-full bg-success" />
-                  </span>
-                  Live
-                </span>
+          {/* Showcase: live 3D torso + play affordance */}
+          <div className="relative min-h-[19rem] p-3 sm:min-h-[24rem] sm:p-4 lg:min-h-full">
+            <div className="arena-showcase relative h-full w-full overflow-hidden">
+              <div aria-hidden className="arena-showcase-sheen" />
+              <ArenaShowcase />
+              <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
+              <div aria-hidden className="pointer-events-none absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-pill bg-black/45 px-2.5 py-1 text-[0.58rem] font-extrabold uppercase tracking-[0.14em] text-white/80 backdrop-blur">
+                <Heart className="size-3 text-primary" aria-hidden /> Live 3D preview
               </div>
-
-              <div className="relative mt-4 flex items-center gap-3">
-                <span className="relative grid size-14 shrink-0 place-items-center rounded-2xl border border-primary/40 bg-gradient-to-br from-primary/25 to-accent/15 shadow-inner">
-                  <Heart className="size-6 text-primary" aria-hidden />
-                </span>
-                <div className="min-w-0">
-                  <h3 className="font-display text-2xl font-extrabold leading-tight tracking-[-0.03em]">
-                    Jiggle <span className="signal-text">Duel</span>
-                  </h3>
-                  <p className="mt-0.5 text-[0.68rem] font-bold uppercase tracking-[0.14em] text-foreground-subtle">30-second tap battle</p>
-                </div>
-              </div>
-
-              <p className="relative mt-3 text-[0.82rem] leading-relaxed text-foreground-muted">
-                Out-tap live rivals or the AI in 30-second rounds. Choose the skin tone, outfit and bounce; every point
-                climbs the weekly board.
-              </p>
-
-              <div className="relative mt-auto flex items-center justify-between gap-2 pt-4">
-                <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.68rem] font-semibold text-foreground-subtle">
-                  <span className="inline-flex items-center gap-1"><Timer className="size-3.5 text-primary" aria-hidden /> 30s</span>
-                  <span className="inline-flex items-center gap-1"><Bot className="size-3.5 text-primary" aria-hidden /> AI + live PvP</span>
-                </span>
-                <span className="inline-flex shrink-0 items-center gap-1.5 rounded-pill bg-primary px-3.5 py-1.5 text-[0.72rem] font-extrabold text-primary-foreground shadow-glow transition-transform group-hover:scale-[1.03]">
-                  <Play className="size-3.5 fill-current" aria-hidden /> Play
-                </span>
-              </div>
-            </Link>
-
-            {/* Upcoming game slots */}
-            {[2, 3, 4].map((n) => (
-              <div
-                key={n}
-                aria-disabled="true"
-                className={cn(GAME_CARD_CLASS, 'border-dashed border-line-strong/80 bg-surface/35')}
+              <Link
+                href="/arena/jiggle-duel"
+                aria-label="Play Jiggle Duel now"
+                className="group/play absolute bottom-4 right-4 z-10 inline-flex items-center gap-2.5 rounded-full bg-white py-2 pl-2 pr-5 text-sm font-extrabold text-[#12060f] shadow-[0_18px_40px_-12px_rgba(255,61,127,0.8)] transition-transform hover:scale-105 active:scale-95"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-2 rounded-pill border border-line/70 px-2.5 py-1 text-[0.58rem] font-extrabold uppercase tracking-[0.16em] text-foreground-subtle">
-                    Game 0{n}
-                  </span>
-                  <span className="inline-flex items-center gap-1 rounded-pill border border-line/70 px-2.5 py-1 text-[0.58rem] font-extrabold uppercase tracking-[0.16em] text-foreground-subtle">
-                    <Lock className="size-3" aria-hidden /> Soon
-                  </span>
-                </div>
-                <div className="mt-4 flex items-center gap-3">
-                  <span className="grid size-14 shrink-0 place-items-center rounded-2xl border border-line/70 bg-surface/60">
-                    <Sparkles className="size-5 text-foreground-subtle" aria-hidden />
-                  </span>
-                  <div>
-                    <h3 className="font-display text-xl font-extrabold leading-tight text-foreground-muted">New game incoming</h3>
-                    <p className="mt-0.5 text-[0.68rem] font-bold uppercase tracking-[0.14em] text-foreground-subtle">Slot reserved</p>
-                  </div>
-                </div>
-                <p className="mt-3 text-[0.82rem] leading-relaxed text-foreground-muted/80">
-                  Another Arena title is being wired in. It will plug into the same weekly leaderboard and Kisses prizes automatically.
-                </p>
-                <p className="mt-auto pt-4 text-[0.68rem] font-semibold text-foreground-subtle">No download · plays in your browser</p>
-              </div>
-            ))}
+                <span className="signal-gradient grid size-10 place-items-center rounded-full text-primary-foreground">
+                  <Play className="size-4 translate-x-[1px] fill-current" aria-hidden />
+                </span>
+                Play now
+              </Link>
+            </div>
           </div>
         </section>
 
@@ -188,7 +173,7 @@ export default async function ArenaPage() {
             <section
               id="weekly"
               aria-labelledby="weekly-heading"
-              className="relative overflow-hidden rounded-[1.8rem] border border-line-strong/70 bg-surface/75 p-5 backdrop-blur-xl sm:p-7"
+              className="relative scroll-mt-24 overflow-hidden rounded-[1.8rem] border border-line-strong/70 bg-surface/75 p-5 backdrop-blur-xl sm:p-7"
             >
               <div aria-hidden className="pointer-events-none absolute -left-24 -top-24 size-72 rounded-full bg-primary/10 blur-3xl" />
               <div className="relative flex flex-wrap items-start justify-between gap-3">
@@ -208,7 +193,6 @@ export default async function ArenaPage() {
 
               {weeklyTop.length > 0 ? (
                 <>
-                  {/* Podium: #2 left, #1 centre, #3 right */}
                   <div className="relative mt-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-center">
                     {podium.map((row) => {
                       if (!row) return null;
@@ -228,26 +212,22 @@ export default async function ArenaPage() {
                         >
                           <div aria-hidden className={cn('pointer-events-none absolute -right-10 -top-10 size-28 rounded-full blur-2xl', row.rank === 1 ? 'bg-primary/30' : 'bg-accent/15')} />
                           <div className="relative flex items-center justify-between gap-2">
-                            <span
-                              className={cn(
-                                'grid size-8 place-items-center rounded-full font-display text-sm font-extrabold',
-                                row.rank === 1
-                                  ? 'bg-brass/25 text-brass'
-                                  : row.rank === 2
-                                    ? 'bg-foreground/15 text-foreground'
-                                    : 'bg-primary/15 text-primary',
-                              )}
-                            >
+                            <span className={cn('grid size-8 place-items-center rounded-full font-display text-sm font-extrabold', row.rank === 1 ? 'bg-brass/25 text-brass' : row.rank === 2 ? 'bg-foreground/15 text-foreground' : 'bg-primary/15 text-primary')}>
                               {row.rank}
                             </span>
                             <span className="inline-flex items-center gap-1 rounded-pill border border-line/70 bg-surface/60 px-2 py-0.5 text-[0.6rem] font-extrabold text-foreground-muted">
                               <KissIcon className="size-3.5" /> +{reward}
                             </span>
                           </div>
-                          <p className="relative mt-3 truncate font-display text-lg font-extrabold tracking-tight" title={row.displayName}>
-                            {row.displayName}
-                            {row.isMe ? <span className="ml-1.5 rounded-pill bg-primary/20 px-1.5 py-0.5 text-[0.55rem] font-extrabold uppercase tracking-wider text-primary">You</span> : null}
-                          </p>
+                          <div className="relative mt-3 flex items-center gap-2.5">
+                            <PlayerDot name={row.displayName} avatarUrl={row.avatarUrl} accent="#ff3d7f" />
+                            {row.profileUrl ? (
+                              <Link href={row.profileUrl} className="min-w-0 truncate font-display text-lg font-extrabold tracking-tight hover:text-primary" title={row.displayName}>{row.displayName}</Link>
+                            ) : (
+                              <p className="min-w-0 truncate font-display text-lg font-extrabold tracking-tight" title={row.displayName}>{row.displayName}</p>
+                            )}
+                            {row.isMe ? <span className="ml-1 shrink-0 rounded-pill bg-primary/20 px-1.5 py-0.5 text-[0.55rem] font-extrabold uppercase tracking-wider text-primary">You</span> : null}
+                          </div>
                           <div className="relative mt-2 flex items-baseline gap-1.5">
                             <span className={cn('font-display font-extrabold tabular-nums leading-none', row.rank === 1 ? 'text-4xl' : 'text-3xl')}>{row.score}</span>
                             <span className="text-[0.62rem] font-extrabold uppercase tracking-[0.14em] text-foreground-subtle">pts</span>
@@ -260,30 +240,21 @@ export default async function ArenaPage() {
                     })}
                   </div>
 
-                  {/* Ranks 4–10 */}
                   {rest.length > 0 ? (
                     <ol className="relative mt-4 space-y-1.5">
                       {rest.map((row) => (
-                        <li
-                          key={row.userId}
-                          className={cn(
-                            'flex items-center gap-3 rounded-control border border-line/70 bg-surface-raised/40 px-3 py-2 text-sm',
-                            row.isMe ? 'border-primary/50 bg-primary/10' : '',
+                        <li key={row.userId} className={cn('flex items-center gap-3 rounded-control border border-line/70 bg-surface-raised/40 px-3 py-2 text-sm', row.isMe ? 'border-primary/50 bg-primary/10' : '')}>
+                          <span className="grid size-7 shrink-0 place-items-center rounded-full font-display text-xs font-extrabold text-foreground-subtle">{row.rank}</span>
+                          <PlayerDot name={row.displayName} avatarUrl={row.avatarUrl} accent="#a855f7" />
+                          {row.profileUrl ? (
+                            <Link href={row.profileUrl} className="min-w-0 flex-1 truncate font-bold hover:text-primary">{row.displayName}</Link>
+                          ) : (
+                            <span className="min-w-0 flex-1 truncate font-bold">{row.displayName}</span>
                           )}
-                        >
-                          <span className="grid size-7 shrink-0 place-items-center rounded-full font-display text-xs font-extrabold text-foreground-subtle">
-                            {row.rank}
-                          </span>
-                          <span className="min-w-0 flex-1 truncate font-bold">
-                            {row.displayName}
-                            {row.isMe ? <span className="ml-1.5 rounded-pill bg-primary/20 px-1.5 py-0.5 text-[0.55rem] font-extrabold uppercase tracking-wider text-primary">You</span> : null}
-                          </span>
-                          <span className="hidden shrink-0 text-[0.68rem] font-semibold text-foreground-subtle sm:inline">
-                            {row.matches} {row.matches === 1 ? 'game' : 'games'}
-                          </span>
+                          {row.isMe ? <span className="shrink-0 rounded-pill bg-primary/20 px-1.5 py-0.5 text-[0.55rem] font-extrabold uppercase tracking-wider text-primary">You</span> : null}
+                          <span className="hidden shrink-0 text-[0.68rem] font-semibold text-foreground-subtle sm:inline">{row.matches} {row.matches === 1 ? 'game' : 'games'}</span>
                           <span className="shrink-0 font-extrabold tabular-nums">
-                            {row.score}
-                            <span className="ml-1 text-[0.58rem] font-semibold text-foreground-subtle">pts</span>
+                            {row.score}<span className="ml-1 text-[0.58rem] font-semibold text-foreground-subtle">pts</span>
                           </span>
                         </li>
                       ))}
@@ -297,18 +268,14 @@ export default async function ArenaPage() {
                   </span>
                   <p className="mt-3 font-display text-lg font-extrabold">This week’s board is wide open</p>
                   <p className="mx-auto mt-1 max-w-sm text-xs leading-relaxed text-foreground-muted">
-                    Play any Arena game to put your name on it. The top 3 when the week closes split the Kisses prizes.
+                    Play a duel to put your name on it. The top 3 when the week closes split the Kisses prizes.
                   </p>
-                  <Link
-                    href="/arena/jiggle-duel"
-                    className="signal-gradient mt-4 inline-flex items-center gap-1.5 rounded-pill px-5 py-2.5 text-xs font-extrabold text-primary-foreground shadow-glow transition-transform hover:scale-[1.02]"
-                  >
+                  <Link href="/arena/jiggle-duel" className="signal-gradient mt-4 inline-flex items-center gap-1.5 rounded-pill px-5 py-2.5 text-xs font-extrabold text-primary-foreground shadow-glow transition-transform hover:scale-[1.02]">
                     <Swords className="size-3.5" aria-hidden /> Play Jiggle Duel
                   </Link>
                 </div>
               )}
 
-              {/* Personal weekly strip */}
               {weekly.me ? (
                 <div className="relative mt-4 flex flex-wrap items-center justify-between gap-2 rounded-control border border-primary/35 bg-primary/10 px-4 py-2.5 text-xs font-bold">
                   <span className="inline-flex items-center gap-2">
@@ -331,11 +298,7 @@ export default async function ArenaPage() {
 
             {/* Right column: rewards + all-time top duelists */}
             <aside className="grid content-start gap-6">
-              {/* Weekly rewards */}
-              <section
-                aria-labelledby="rewards-heading"
-                className="relative overflow-hidden rounded-[1.8rem] border border-primary/30 bg-gradient-to-b from-primary/12 via-surface/80 to-surface/70 p-5 sm:p-6"
-              >
+              <section aria-labelledby="rewards-heading" className="relative overflow-hidden rounded-[1.8rem] border border-primary/30 bg-gradient-to-b from-primary/12 via-surface/80 to-surface/70 p-5 sm:p-6">
                 <div aria-hidden className="pointer-events-none absolute -right-16 -top-16 size-48 rounded-full bg-primary/20 blur-3xl" />
                 <p className="relative text-[0.6rem] font-extrabold uppercase tracking-[0.18em] text-primary">Sunday night payout</p>
                 <h2 id="rewards-heading" className="relative mt-1 inline-flex items-center gap-2 font-display text-xl font-extrabold tracking-tight">
@@ -347,19 +310,8 @@ export default async function ArenaPage() {
 
                 <ol className="relative mt-4 space-y-2">
                   {rewards.slice(0, 3).map((amount, i) => (
-                    <li
-                      key={i}
-                      className={cn(
-                        'flex items-center gap-3 rounded-control border px-3 py-2.5',
-                        i === 0 ? 'border-primary/45 bg-primary/12' : 'border-line/75 bg-surface-raised/45',
-                      )}
-                    >
-                      <span
-                        className={cn(
-                          'grid size-7 shrink-0 place-items-center rounded-full font-display text-xs font-extrabold',
-                          i === 0 ? 'bg-brass/25 text-brass' : i === 1 ? 'bg-foreground/15 text-foreground' : 'bg-primary/15 text-primary',
-                        )}
-                      >
+                    <li key={i} className={cn('flex items-center gap-3 rounded-control border px-3 py-2.5', i === 0 ? 'border-primary/45 bg-primary/12' : 'border-line/75 bg-surface-raised/45')}>
+                      <span className={cn('grid size-7 shrink-0 place-items-center rounded-full font-display text-xs font-extrabold', i === 0 ? 'bg-brass/25 text-brass' : i === 1 ? 'bg-foreground/15 text-foreground' : 'bg-primary/15 text-primary')}>
                         {i + 1}
                       </span>
                       <span className="flex-1 text-xs font-bold">
@@ -390,7 +342,11 @@ export default async function ArenaPage() {
                       {weekly.lastWeek.winners.map((w) => (
                         <li key={w.userId} className="flex items-center gap-2 text-xs">
                           <span className="grid size-5 shrink-0 place-items-center rounded-full bg-surface-raised text-[0.62rem] font-extrabold text-brass">{w.rank}</span>
-                          <span className="min-w-0 flex-1 truncate font-bold">{w.displayName}</span>
+                          {w.profileUrl ? (
+                            <Link href={w.profileUrl} className="min-w-0 flex-1 truncate font-bold hover:text-primary">{w.displayName}</Link>
+                          ) : (
+                            <span className="min-w-0 flex-1 truncate font-bold">{w.displayName}</span>
+                          )}
                           <span className="text-[0.66rem] font-semibold tabular-nums text-foreground-subtle">{w.score} pts</span>
                           <span className="inline-flex items-center gap-1 rounded-pill bg-primary/12 px-2 py-0.5 text-[0.64rem] font-extrabold text-primary">
                             <KissIcon className="size-3" /> +{w.kisses}
@@ -406,12 +362,7 @@ export default async function ArenaPage() {
                 </p>
               </section>
 
-              {/* All-time top duelists */}
-              <section
-                id="leaderboard"
-                aria-labelledby="duelists-heading"
-                className="scroll-mt-24 rounded-[1.8rem] border border-line-strong/70 bg-surface/75 p-5 backdrop-blur-xl sm:p-6"
-              >
+              <section id="leaderboard" aria-labelledby="duelists-heading" className="scroll-mt-24 rounded-[1.8rem] border border-line-strong/70 bg-surface/75 p-5 backdrop-blur-xl sm:p-6">
                 <div className="flex items-center justify-between gap-2">
                   <h2 id="duelists-heading" className="inline-flex items-center gap-2 font-display text-xl font-extrabold tracking-tight">
                     <Trophy className="size-5 text-brass" aria-hidden /> Top duelists
@@ -423,23 +374,22 @@ export default async function ArenaPage() {
                   <ol className="mt-4 space-y-1.5">
                     {allTime.slice(0, 6).map((row, i) => (
                       <li key={row.userId} className="flex items-center gap-3 rounded-control border border-line/70 bg-surface-raised/40 px-3 py-2 text-sm">
-                        <span
-                          className={cn(
-                            'grid size-7 shrink-0 place-items-center rounded-full font-display text-xs font-extrabold',
-                            i === 0 ? 'bg-brass/20 text-brass' : i === 1 ? 'bg-foreground/10 text-foreground' : i === 2 ? 'bg-primary/15 text-primary' : 'text-foreground-subtle',
-                          )}
-                        >
+                        <span className={cn('grid size-7 shrink-0 place-items-center rounded-full font-display text-xs font-extrabold', i === 0 ? 'bg-brass/20 text-brass' : i === 1 ? 'bg-foreground/10 text-foreground' : i === 2 ? 'bg-primary/15 text-primary' : 'text-foreground-subtle')}>
                           {i + 1}
                         </span>
-                        <span className="min-w-0 flex-1 truncate font-bold">{row.displayName}</span>
+                        <PlayerDot name={row.displayName} avatarUrl={row.avatarUrl} accent={['#FFB020', '#a855f7', '#ff3d7f', '#22d3ee', '#fb7185', '#e879f9'][i % 6]!} />
+                        {row.profileUrl ? (
+                          <Link href={row.profileUrl} className="min-w-0 flex-1 truncate font-bold hover:text-primary">{row.displayName}</Link>
+                        ) : (
+                          <span className="min-w-0 flex-1 truncate font-bold">{row.displayName}</span>
+                        )}
                         {row.streak > 1 ? (
                           <span className="inline-flex shrink-0 items-center gap-0.5 rounded-pill bg-primary/10 px-2 py-0.5 text-[0.6rem] font-extrabold text-primary">
                             <Flame className="size-3" aria-hidden /> {row.streak}
                           </span>
                         ) : null}
                         <span className="shrink-0 font-extrabold tabular-nums">
-                          {row.wins}
-                          <span className="ml-1 text-[0.58rem] font-semibold text-foreground-subtle">W</span>
+                          {row.wins}<span className="ml-1 text-[0.58rem] font-semibold text-foreground-subtle">W</span>
                         </span>
                       </li>
                     ))}
@@ -452,10 +402,7 @@ export default async function ArenaPage() {
                 )}
 
                 <div className="mt-4 flex flex-wrap gap-2">
-                  <Link
-                    href="/arena/jiggle-duel"
-                    className="signal-gradient inline-flex flex-1 items-center justify-center gap-2 rounded-pill px-5 py-2.5 text-xs font-extrabold text-primary-foreground shadow-glow transition-transform hover:scale-[1.02] active:scale-95"
-                  >
+                  <Link href="/arena/jiggle-duel" className="signal-gradient inline-flex flex-1 items-center justify-center gap-2 rounded-pill px-5 py-2.5 text-xs font-extrabold text-primary-foreground shadow-glow transition-transform hover:scale-[1.02] active:scale-95">
                     <Swords className="size-3.5" aria-hidden /> Play Jiggle Duel <ArrowRight className="size-3.5" aria-hidden />
                   </Link>
                 </div>

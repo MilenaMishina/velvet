@@ -12,6 +12,8 @@ import {
   Flame,
   Heart,
   Loader2,
+  Maximize,
+  Minimize,
   RotateCcw,
   Shirt,
   Sparkles,
@@ -139,18 +141,41 @@ function sanitizeLook(raw: unknown): Partial<TorsoSettings> {
 /* Small presentational pieces                                                */
 /* -------------------------------------------------------------------------- */
 
-function ScorePill({ tag, name, score, accent }: { tag: string; name: string; score: number; accent?: boolean }) {
+function PlayerAvatar({ name, avatarUrl, accent, className }: { name: string; avatarUrl?: string | null; accent?: boolean; className?: string }) {
+  const initial = name.trim().charAt(0).toUpperCase() || 'V';
+  return (
+    <span
+      className={cn(
+        'grid shrink-0 place-items-center overflow-hidden rounded-full font-display font-extrabold text-white',
+        accent ? 'bg-gradient-to-br from-primary to-accent' : 'bg-gradient-to-br from-foreground-subtle to-surface-raised',
+        className,
+      )}
+    >
+      {avatarUrl ? <img src={avatarUrl} alt="" className="size-full object-cover" loading="lazy" /> : initial}
+    </span>
+  );
+}
+
+function ScorePill({ tag, name, score, accent, avatarUrl, username }: { tag: string; name: string; score: number; accent?: boolean; avatarUrl?: string | null; username?: string | null }) {
+  const nameNode = <span className="block min-w-0 truncate text-[0.72rem] font-bold text-foreground-muted sm:text-xs">{name}</span>;
   return (
     <div
       className={cn(
-        'min-w-0 flex-1 rounded-2xl border px-2.5 py-2 backdrop-blur-xl sm:max-w-[14rem] sm:px-4 sm:py-2.5',
+        'pointer-events-auto flex min-w-0 flex-1 items-center gap-2 rounded-2xl border px-2 py-1.5 backdrop-blur-xl sm:max-w-[15rem] sm:gap-2.5 sm:px-3.5 sm:py-2.5',
         accent ? 'border-primary/60 bg-primary/10' : 'border-line-strong/60 bg-surface/80',
       )}
     >
-      <p className={cn('truncate text-[0.55rem] font-extrabold uppercase tracking-[0.18em]', accent ? 'text-primary' : 'text-foreground-subtle')}>{tag}</p>
-      <div className="mt-0.5 flex items-end justify-between gap-2">
-        <p className="min-w-0 truncate text-[0.7rem] font-bold text-foreground-muted sm:text-xs">{name}</p>
-        <p className="font-display text-2xl font-extrabold leading-none tabular-nums sm:text-3xl">{score}</p>
+      <PlayerAvatar name={name} avatarUrl={avatarUrl} accent={accent} className="size-8 text-sm sm:size-10 sm:text-base" />
+      <div className="min-w-0 flex-1">
+        <p className={cn('truncate text-[0.55rem] font-extrabold uppercase tracking-[0.18em]', accent ? 'text-primary' : 'text-foreground-subtle')}>{tag}</p>
+        <div className="mt-0.5 flex items-end justify-between gap-2">
+          {username ? (
+            <Link href={`/@${username}`} title={`View ${name}'s profile`} className="min-w-0 hover:text-primary">{nameNode}</Link>
+          ) : (
+            nameNode
+          )}
+          <p className="font-display text-2xl font-extrabold leading-none tabular-nums sm:text-3xl">{score}</p>
+        </div>
       </div>
     </div>
   );
@@ -187,6 +212,8 @@ export function JiggleDuelArena() {
   const [goFlash, setGoFlash] = useState(false);
 
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const arenaBoxRef = useRef<HTMLDivElement | null>(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const phaseRef = useRef<Phase>('lobby');
   const matchRef = useRef<ArenaMatchView | null>(null);
   const localScoreRef = useRef(0);
@@ -197,6 +224,19 @@ export function JiggleDuelArena() {
   const audioRef = useRef<AudioContext | null>(null);
   const lookRef = useRef(look);
   lookRef.current = look;
+
+  const toggleFullscreen = useCallback(async () => {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else if (arenaBoxRef.current) await arenaBoxRef.current.requestFullscreen();
+    } catch { /* browser refused */ }
+  }, []);
+
+  useEffect(() => {
+    const onFs = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', onFs);
+    return () => document.removeEventListener('fullscreenchange', onFs);
+  }, []);
 
   const setPhaseSafe = useCallback((next: Phase) => {
     phaseRef.current = next;
@@ -674,14 +714,24 @@ export function JiggleDuelArena() {
             >
               {look.sfx ? <Volume2 className="size-4" aria-hidden /> : <VolumeX className="size-4" aria-hidden />}
             </button>
+            <button
+              type="button"
+              onClick={() => void toggleFullscreen()}
+              aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+              title={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
+              className="inline-flex items-center gap-1.5 rounded-pill border border-line bg-surface/70 px-3 py-1.5 text-xs font-bold text-foreground-muted transition-colors hover:border-primary/50 hover:text-foreground"
+            >
+              {isFullscreen ? <Minimize className="size-3.5" aria-hidden /> : <Maximize className="size-3.5" aria-hidden />}
+              <span className="hidden sm:inline">{isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}</span>
+            </button>
           </div>
         </header>
 
         <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_21.5rem]">
           {/* Stage column */}
           <section className="min-w-0">
-            <div className="relative overflow-hidden rounded-[1.8rem] border border-line-strong/70 bg-surface/40 shadow-lifted">
-              <div ref={stageRef} className="relative h-[min(72vh,740px)] min-h-[500px] w-full select-none sm:min-h-[580px]">
+            <div ref={arenaBoxRef} className={cn('relative overflow-hidden rounded-[1.8rem] border border-line-strong/70 bg-surface/40 shadow-lifted', isFullscreen && 'flex flex-col justify-center rounded-none border-0 bg-background')}>
+              <div ref={stageRef} className={cn('relative w-full select-none', isFullscreen ? 'h-screen min-h-0' : 'h-[min(72vh,740px)] min-h-[500px] sm:min-h-[580px]')}>
                 {/* ambient background */}
                 <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
                   <div className="arena-glow absolute left-1/2 top-[46%] h-[27rem] w-[27rem] -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary/25 blur-[95px]" />
@@ -725,7 +775,7 @@ export function JiggleDuelArena() {
                 {/* Duel HUD */}
                 {match && active ? (
                   <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-start justify-center gap-2 p-2.5 sm:gap-3 sm:p-4">
-                    <ScorePill tag="You" name={match.you.name} score={myShown} accent />
+                    <ScorePill tag="You" name={match.you.name} score={myShown} accent avatarUrl={match.you.avatarUrl} username={match.you.username} />
                     <div
                       className={cn(
                         'shrink-0 rounded-2xl border px-3 py-2 text-center backdrop-blur-xl sm:px-4',
@@ -746,8 +796,23 @@ export function JiggleDuelArena() {
                       tag={match.opp.isBot ? 'AI rival' : 'Opponent'}
                       name={match.opp.name}
                       score={oppShown}
+                      avatarUrl={match.opp.avatarUrl}
+                      username={match.opp.username}
                     />
                   </div>
+                ) : null}
+
+                {/* Floating fullscreen toggle during a round */}
+                {match && (phase === 'intro' || phase === 'playing' || phase === 'ending') ? (
+                  <button
+                    type="button"
+                    onClick={() => void toggleFullscreen()}
+                    aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+                    title={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
+                    className="absolute bottom-3 right-3 z-40 grid size-10 place-items-center rounded-full border border-line-strong/70 bg-background/70 text-foreground-muted backdrop-blur-md transition-colors hover:border-primary/60 hover:text-foreground"
+                  >
+                    {isFullscreen ? <Minimize className="size-4" aria-hidden /> : <Maximize className="size-4" aria-hidden />}
+                  </button>
                 ) : null}
 
                 {/* Countdown 3-2-1 */}
@@ -907,8 +972,15 @@ export function JiggleDuelArena() {
                           )}
                         >
                           <p className="text-[0.56rem] font-extrabold uppercase tracking-[0.16em] text-foreground-subtle">You</p>
-                          <p className="mt-1 truncate text-xs font-bold text-foreground-muted">{match.you.name}</p>
-                          <p className="font-display text-4xl font-extrabold tabular-nums sm:text-5xl">{match.you.score}</p>
+                          <div className="mt-1.5 flex items-center justify-center gap-2">
+                            <PlayerAvatar name={match.you.name} avatarUrl={match.you.avatarUrl} accent className="size-8 text-xs" />
+                            {match.you.username ? (
+                              <Link href={`/@${match.you.username}`} className="min-w-0 truncate text-xs font-bold text-foreground-muted hover:text-primary">{match.you.name}</Link>
+                            ) : (
+                              <span className="min-w-0 truncate text-xs font-bold text-foreground-muted">{match.you.name}</span>
+                            )}
+                          </div>
+                          <p className="mt-1 font-display text-4xl font-extrabold tabular-nums sm:text-5xl">{match.you.score}</p>
                         </div>
                         <span className="font-display text-sm font-extrabold text-foreground-subtle">VS</span>
                         <div
@@ -920,8 +992,15 @@ export function JiggleDuelArena() {
                           <p className="text-[0.56rem] font-extrabold uppercase tracking-[0.16em] text-foreground-subtle">
                             {match.opp.isBot ? 'AI rival' : 'Opponent'}
                           </p>
-                          <p className="mt-1 truncate text-xs font-bold text-foreground-muted">{match.opp.name}</p>
-                          <p className="font-display text-4xl font-extrabold tabular-nums sm:text-5xl">{match.opp.score}</p>
+                          <div className="mt-1.5 flex items-center justify-center gap-2">
+                            <PlayerAvatar name={match.opp.name} avatarUrl={match.opp.avatarUrl} accent={verdict === 'lose'} className="size-8 text-xs" />
+                            {match.opp.username ? (
+                              <Link href={`/@${match.opp.username}`} className="min-w-0 truncate text-xs font-bold text-foreground-muted hover:text-primary">{match.opp.name}</Link>
+                            ) : (
+                              <span className="min-w-0 truncate text-xs font-bold text-foreground-muted">{match.opp.name}</span>
+                            )}
+                          </div>
+                          <p className="mt-1 font-display text-4xl font-extrabold tabular-nums sm:text-5xl">{match.opp.score}</p>
                         </div>
                       </div>
 

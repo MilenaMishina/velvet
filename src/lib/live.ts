@@ -103,27 +103,36 @@ export async function getLiveRooms(query: LiveQuery = {}): Promise<LiveFeed> {
   if (sort === 'viewed') { params.set('sortBy', 'viewersCount'); params.set('sortOrder', 'desc'); }
   if (sort === 'followed') { params.set('sortBy', 'favoritedCount'); params.set('sortOrder', 'desc'); }
 
-  const url = `${serverEnv.stripcashApiBase}?${params.toString()}`;
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (serverEnv.stripcashApiToken) headers.Authorization = `Bearer ${serverEnv.stripcashApiToken}`;
-  try {
-    const res = await fetch(url, { headers, next: { revalidate: 20 }, signal: AbortSignal.timeout(10000) });
-    if (!res.ok) return { rooms: [], total: 0, nextOffset: offset, hasMore: false, error: `The live feed answered ${res.status}.` };
-    const json = (await res.json()) as { models?: RawModel[]; total?: number };
-    const raw = Array.isArray(json.models) ? json.models : [];
-    let rooms = raw.map(toRoom).filter((r): r is LiveRoom => Boolean(r));
-    if (coupleMode) rooms = rooms.filter(isNonFemale);
-    rooms = rooms.slice(0, limit);
-    const nextOffset = offset + raw.length;
-    return {
-      rooms,
-      total: Number(json.total ?? rooms.length) || rooms.length,
-      nextOffset,
-      hasMore: raw.length >= apiLimit,
-    };
-  } catch {
-    return { rooms: [], total: 0, nextOffset: offset, hasMore: false, error: 'The live feed is not answering right now.' };
+  // The Stripcash feed rotates between mirror domains; try the configured base,
+  // then the main go.stripchat.com alias, so one dead mirror never blanks Live.
+  const bases = Array.from(new Set([serverEnv.stripcashApiBase, 'https://go.stripchat.com/api/models'].filter(Boolean)));
+  let lastStatus = 0;
+  for (const base of bases) {
+    try {
+      const res = await fetch(`${base}?${params.toString()}`, { headers, next: { revalidate: 20 }, signal: AbortSignal.timeout(9000) });
+      if (!res.ok) { lastStatus = res.status; continue; }
+      const json = (await res.json()) as { models?: RawModel[]; total?: number };
+      const raw = Array.isArray(json.models) ? json.models : [];
+      let rooms = raw.map(toRoom).filter((r): r is LiveRoom => Boolean(r));
+      if (coupleMode) rooms = rooms.filter(isNonFemale);
+      rooms = rooms.slice(0, limit);
+      const nextOffset = offset + raw.length;
+      return {
+        rooms,
+        total: Number(json.total ?? rooms.length) || rooms.length,
+        nextOffset,
+        hasMore: raw.length >= apiLimit,
+      };
+    } catch {
+      // try the next mirror
+    }
   }
+  return {
+    rooms: [], total: 0, nextOffset: offset, hasMore: false,
+    error: lastStatus ? `The live feed answered ${lastStatus}.` : 'The live feed is not answering right now.',
+  };
 }
 
 export function stripchatProfileUrl(username: string, affiliateBase = ''): string {

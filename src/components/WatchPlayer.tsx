@@ -21,11 +21,19 @@ interface WatchPlayerProps {
   signedIn: boolean;
 }
 
-/** EroMe video files reject requests without their own Referer, so they go through /api/video. */
-function playbackUrl(url: string): string {
+/**
+ * EroMe and VideoCelebs files reject requests without their own Referer, so they go through /api/video.
+ * VideoCelebs links carry short-lived tokens, so the post id goes along and the route resolves a fresh one.
+ */
+function playbackUrl(url: string, postId: string): string {
   try {
     const parsed = new URL(url);
-    if (/^v\d+\.erome\.com$/i.test(parsed.hostname)) return `/api/video?url=${encodeURIComponent(url)}`;
+    if (/^v\d+\.erome\.com$/i.test(parsed.hostname)) {
+      return `/api/video?url=${encodeURIComponent(url)}`;
+    }
+    if (/(^|\.)videocelebs\.net$/i.test(parsed.hostname)) {
+      return `/api/video?post=${encodeURIComponent(postId)}&url=${encodeURIComponent(url)}`;
+    }
     return url;
   } catch {
     return url;
@@ -38,7 +46,7 @@ function playbackUrl(url: string): string {
  * A view is recorded only after five seconds of real watching:
  *  - direct video: accumulated playback time while the video is playing;
  *  - embedded frame: accumulated time while the frame is visible in the tab.
- * The server counts one view per visitor per post per day.
+ * Every completed watch counts as a new view, even for the same visitor.
  */
 export function WatchPlayer({ postId, media, initialMediaId, initialViews, initialLikes, initialLiked, signedIn }: WatchPlayerProps) {
   const startIdx = Math.max(0, media.findIndex((m) => m.id === initialMediaId));
@@ -138,7 +146,7 @@ export function WatchPlayer({ postId, media, initialMediaId, initialViews, initi
   }
 
   const isDirectVideo = current.kind === 'video' && Boolean(current.videoUrl);
-  const sourceUrl = isDirectVideo ? playbackUrl(current.videoUrl as string) : '';
+  const sourceUrl = isDirectVideo ? playbackUrl(current.videoUrl as string, postId) : '';
 
   return (
     <div className="space-y-4">
