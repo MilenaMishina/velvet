@@ -42,7 +42,7 @@ export interface CloudAdapterResult {
 
 export async function runCloudAdapter(
   site: AdapterSite,
-  opts: { pages: number; limit: number; maxAlbums: number },
+  opts: { pages: number; limit: number; maxAlbums: number; backfill?: boolean },
 ): Promise<CloudAdapterResult> {
   const adapter = cloudAdapterOf(site);
   if (!adapter) throw new Error('Site has no cloud adapter.');
@@ -50,21 +50,24 @@ export async function runCloudAdapter(
 
   // Send only the URLs we already store for this house so the cloud job can skip
   // them and walk deeper into the sitemap / archive on the next run.
+  // Backfills of very large archives (SheeshFans ~27k videos) need the full list.
   const known = await query<{ url: string }>(
-    `SELECT url FROM posts WHERE site_id = $1 ORDER BY scraped_at DESC LIMIT 4000`,
+    `SELECT url FROM posts WHERE site_id = $1 ORDER BY scraped_at DESC LIMIT 50000`,
     [site.id],
   );
+  const backfill = opts.backfill === true;
 
   const res = await runBrowserCode<AdapterOutput>(
     SITE_ADAPTER_CODE,
     {
       adapter,
       origin,
-      pages: Math.max(1, Math.min(20, Math.floor(opts.pages))),
-      limit: Math.max(1, opts.limit),
-      maxAlbums: Math.max(1, opts.maxAlbums),
+      pages: backfill ? 30 : Math.max(1, Math.min(20, Math.floor(opts.pages))),
+      limit: backfill ? 2000 : Math.max(1, opts.limit),
+      maxAlbums: backfill ? 3000 : Math.max(1, opts.maxAlbums),
       knownUrls: known.rows.map((r) => r.url),
-      budgetMs: 75000,
+      budgetMs: backfill ? 95000 : 75000,
+      backfill,
     },
     { stealth: true },
   );

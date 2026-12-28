@@ -94,7 +94,7 @@ export default async ({ page, context }) => {
       let scanned = 0;
       let scannedMaps = 0;
       let errors = 0;
-      for (const sm of sitemapUrls.slice(0, 40)) {
+      for (const sm of sitemapUrls.slice(0, ctx.backfill ? 60 : 40)) {
         if (records.length >= limit || performance.now() - started > budgetMs) break;
         const res = await fetchText(sm);
         if (!res.ok) { errors++; continue; }
@@ -164,7 +164,7 @@ export default async ({ page, context }) => {
       let scanned = 0;
       const perPage = 50;
       // Scan deeper than one run's batch so later runs walk past already-known posts.
-      const maxPages = Math.min(40, Math.max(20, pages * 2));
+      const maxPages = ctx.backfill ? 60 : Math.min(40, Math.max(20, pages * 2));
       for (let p = 1; p <= maxPages; p++) {
         if (records.length >= limit || performance.now() - started > budgetMs) break;
         const res = await fetchText(origin + '/wp-json/wp/v2/posts?per_page=' + perPage + '&page=' + p + '&_fields=id,date,link,slug,title,excerpt,content,categories,tags');
@@ -237,7 +237,7 @@ export default async ({ page, context }) => {
       const seenAlbums = new Set();
       let scanned = 0;
       let errors = 0;
-      const maxListPages = Math.min(30, Math.max(pages, 10));
+      const maxListPages = ctx.backfill ? 110 : Math.min(30, Math.max(pages, 10));
       for (let p = 1; p <= maxListPages && albums.length < maxAlbums; p++) {
         if (performance.now() - started > budgetMs) break;
         const listUrl = origin + '/explore' + (p > 1 ? '?page=' + p : '');
@@ -326,7 +326,7 @@ export default async ({ page, context }) => {
     }
 
     return { records: [], scanned: 0, errors: 1, elapsedMs: 0 };
-  }, { origin: origin, adapter: adapter, knownUrls: context.knownUrls || [], limit: context.limit || 120, pages: context.pages || 3, maxAlbums: context.maxAlbums || 30, budgetMs: context.budgetMs || 75000 });
+  }, { origin: origin, adapter: adapter, knownUrls: context.knownUrls || [], limit: context.limit || 120, pages: context.pages || 3, maxAlbums: context.maxAlbums || 30, budgetMs: context.budgetMs || 75000, backfill: context.backfill === true });
 
   return Object.assign({}, out, { warmMs: Date.now() - warmT0, warmTitle: warmTitle });
 };

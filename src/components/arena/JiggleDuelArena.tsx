@@ -38,6 +38,7 @@ import type {
   TorsoHit,
   TorsoLook,
   TorsoMaterialKey,
+  TorsoNippleKey,
 } from './TorsoStage';
 
 const TorsoStage = dynamic(() => import('./TorsoStage').then((m) => m.TorsoStage), {
@@ -74,6 +75,7 @@ interface Floater {
 const LOOK_KEY = 'velvet:arena:look';
 const DEFAULT_LOOK: TorsoSettings = {
   material: 'skin',
+  nipple: 'pink',
   accessory: 'none',
   clothing: 'none',
   stiffness: 50,
@@ -87,6 +89,11 @@ const MATERIALS: Array<{ id: TorsoMaterialKey; label: string; swatch: string }> 
   { id: 'skin', label: 'Real skin', swatch: 'linear-gradient(135deg,#f2cbb2,#c98c6f)' },
   { id: 'glow', label: 'Dewy glow', swatch: 'linear-gradient(135deg,#ffe3cc,#e1a37f)' },
   { id: 'bronze', label: 'Bronze', swatch: 'linear-gradient(135deg,#e6ab79,#8f5a3a)' },
+];
+
+const NIPPLES: Array<{ id: TorsoNippleKey; label: string; swatch: string }> = [
+  { id: 'pink', label: 'Pink', swatch: 'linear-gradient(135deg,#f4a0a0,#c25a58)' },
+  { id: 'dark', label: 'Black', swatch: 'linear-gradient(135deg,#5d4441,#1d1312)' },
 ];
 
 const ACCESSORIES: Array<{ id: TorsoAccessoryKey; label: string; icon: typeof Ban }> = [
@@ -113,6 +120,7 @@ function sanitizeLook(raw: unknown): Partial<TorsoSettings> {
   const r = raw as Record<string, unknown>;
   const out: Partial<TorsoSettings> = {};
   if (r.material === 'skin' || r.material === 'glow' || r.material === 'bronze') out.material = r.material;
+  if (r.nipple === 'pink' || r.nipple === 'dark') out.nipple = r.nipple;
   if (r.accessory === 'none' || r.accessory === 'hearts' || r.accessory === 'tape') out.accessory = r.accessory;
   if (r.clothing === 'none' || r.clothing === 'lace' || r.clothing === 'sports') out.clothing = r.clothing;
   const num = (v: unknown, lo: number, hi: number, fb: number) => {
@@ -1011,6 +1019,37 @@ export function JiggleDuelArena() {
                       >
                         <span className="size-6 rounded-full border border-white/20 shadow-inner" style={{ backgroundImage: m.swatch }} aria-hidden />
                         {m.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Nipples */}
+                <div>
+                  <div className="flex items-center justify-between">
+                    <p className="text-[0.6rem] font-extrabold uppercase tracking-[0.16em] text-foreground-subtle">Nipples</p>
+                    <span className="text-[0.66rem] font-extrabold text-primary">
+                      {NIPPLES.find((n) => n.id === look.nipple)?.label}
+                    </span>
+                  </div>
+                  <div className="mt-2 grid grid-cols-2 gap-2">
+                    {NIPPLES.map((n) => (
+                      <button
+                        key={n.id}
+                        type="button"
+                        disabled={locked}
+                        aria-pressed={look.nipple === n.id}
+                        onClick={() => setLook((l) => ({ ...l, nipple: n.id }))}
+                        className={cn(
+                          'flex flex-col items-center gap-1.5 rounded-control border px-1.5 py-2.5 text-[0.6rem] font-bold transition-all',
+                          look.nipple === n.id
+                            ? 'border-primary/70 bg-primary/10 text-foreground shadow-glow'
+                            : 'border-line bg-surface-raised/50 text-foreground-muted hover:border-line-strong hover:text-foreground',
+                          locked && 'cursor-not-allowed opacity-50',
+                        )}
+                      >
+                        <span className="size-6 rounded-full border border-white/20 shadow-inner" style={{ backgroundImage: n.swatch }} aria-hidden />
+                        {n.label}
                       </button>
                     ))}
                   </div>

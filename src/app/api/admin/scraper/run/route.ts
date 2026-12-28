@@ -21,12 +21,13 @@ export async function GET() {
 export async function POST(request: NextRequest) {
   if (!(await isAdminRequest())) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   if (isScrapeRunning()) return NextResponse.json({ error: 'A scrape is already running.' }, { status: 409 });
-  let body: { siteIds?: unknown; pages?: unknown } = {};
+  let body: { siteIds?: unknown; pages?: unknown; backfill?: unknown } = {};
   try { body = (await request.json().catch(() => ({}))) as typeof body; } catch { /* optional */ }
   const siteIds = Array.isArray(body.siteIds) ? body.siteIds.filter((x): x is string => typeof x === 'string') : undefined;
   const pages = typeof body.pages === 'number' && Number.isFinite(body.pages) ? Math.max(1, Math.min(20, Math.floor(body.pages))) : undefined;
+  const backfill = body.backfill === true;
   try {
-    const summary = await runScrape({ trigger: 'manual', siteIds, pages });
+    const summary = await runScrape({ trigger: 'manual', siteIds, pages, backfill });
     invalidateCaches();
     return NextResponse.json({ data: summary });
   } catch (error) {

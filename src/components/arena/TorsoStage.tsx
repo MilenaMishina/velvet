@@ -15,11 +15,14 @@ import * as THREE from 'three';
  */
 
 export type TorsoMaterialKey = 'skin' | 'glow' | 'bronze';
+export type TorsoNippleKey = 'pink' | 'dark';
 export type TorsoAccessoryKey = 'none' | 'hearts' | 'tape';
 export type TorsoClothingKey = 'none' | 'lace' | 'sports';
 
 export interface TorsoLook {
   material: TorsoMaterialKey;
+  /** Nipple shade — user pick, perfect circles either way. */
+  nipple: TorsoNippleKey;
   accessory: TorsoAccessoryKey;
   clothing: TorsoClothingKey;
   /** 0..100 */
@@ -90,6 +93,12 @@ const SKIN_TONES: Record<TorsoMaterialKey, SkinPalette> = {
 };
 
 const DECOR_MODE: Record<TorsoAccessoryKey, number> = { none: 0, hearts: 1, tape: 2 };
+
+/** Nipple shades (linear RGB). Areola sits between the skin and the nipple. */
+const NIPPLE_TONES: Record<TorsoNippleKey, { nipple: [number, number, number]; areola: [number, number, number] }> = {
+  pink: { nipple: [0.87, 0.44, 0.44], areola: [0.68, 0.36, 0.34] },
+  dark: { nipple: [0.17, 0.12, 0.115], areola: [0.26, 0.18, 0.17] },
+};
 
 /* -------------------------------------------------------------------------- */
 /* GLB reader (positions, normals, weights, indices + extras)                 */
@@ -199,11 +208,18 @@ const SKIN_VERT = `
   varying float vApex;
 
   void main() {
-    vBasePos = aBasePos;
+    // iOS/WebKit renders NaN pixels GREEN, so guard every NaN source up front:
+    // zero-length normals and NaN base positions (bad attribute data) would
+    // otherwise tint the whole body green on iPads while desktops look fine.
+    vec3 bp = aBasePos;
+    if (!(bp.x == bp.x) || !(bp.y == bp.y) || !(bp.z == bp.z)) bp = vec3(0.0);
+    vec3 nRaw = normalMatrix * normal;
+    float nLen = length(nRaw);
+    vNormalView = nLen > 1e-6 && nLen == nLen ? nRaw / nLen : vec3(0.0, 0.0, 1.0);
+    vBasePos = bp;
     vBreast = aBreast;
     vCap = aCap;
     vApex = aApex;
-    vNormalView = normalize(normalMatrix * normal);
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }
 `;
@@ -318,7 +334,8 @@ const SKIN_FRAG = `
 
     float ndl = dot(n, keyDir);
     float fill = max(0.0, dot(n, fillDir));
-    float lit = clamp(ndl * 0.5 + 0.5, 0.0, 1.0);
+    // Wrap diffuse: soft terminator like real flesh (hard cosine reads as plastic).
+    float lit = clamp((ndl + 0.28) / 1.28, 0.0, 1.0);
     float fres = 1.0 - clamp(dot(n, viewDir), 0.0, 1.0);
     float bMax = max(vBreast.x, vBreast.y);
 
@@ -328,9 +345,10 @@ const SKIN_FRAG = `
     float underboob = smoothstep(0.15, -0.55, n.y) * bMax * vCap;
     float occlusion = clamp(cleavage * 0.65 + underboob * 0.58, 0.0, 0.9);
 
-    // Living skin detail: soft mottling, pores and a warm chest flush.
+    // Living skin detail: soft mottling, two-scale pores, veins and a warm chest flush.
     float mottle = fbm3(vBasePos * 9.0 + vec3(3.1, 1.7, 4.2));
-    float pores = noise3(vBasePos * 260.0);
+    float pores = noise3(vBasePos * 260.0) * 0.65 + noise3(vBasePos * 640.0) * 0.35;
+    float veins = fbm3(vBasePos * 5.5 + vec3(11.2, 5.9, 2.4));
     float flushBand = smoothstep(0.02, 0.14, vBasePos.y) * smoothstep(0.34, 0.2, vBasePos.y) * smoothstep(0.12, 0.26, vBasePos.z);
     float chestFlush = smoothstep(-0.12, -0.02, vBasePos.y) * smoothstep(0.12, -0.02, vBasePos.y) * smoothstep(0.16, 0.24, vBasePos.z) * vCap;
 
@@ -345,7 +363,9 @@ const SKIN_FRAG = `
 
     // Warm subsurface scattering at the terminator and soft body glow.
     float sss = pow(clamp(1.0 - abs(ndl), 0.0, 1.0), 3.0) * vCap;
-    skin += vec3(0.055, 0.018, 0.01) * sss;
+    skin += vec3(0.075, 0.024, 0.012) * sss;
+    // Faint blue veins only inside the shadows — barely visible, like real skin.
+    skin = mix(skin, skin * vec3(0.93, 0.965, 1.06), smoothstep(0.6, 0.92, veins) * (1.0 - lit) * 0.12 * vCap);
     skin += vec3(0.045, 0.013, 0.007) * (0.4 + 0.6 * flushBand) * smoothstep(0.3, 0.9, lit) * smoothstep(0.06, 0.2, vBasePos.z);
     skin += vec3(0.035, 0.012, 0.014) * chestFlush * smoothstep(0.35, 0.9, lit);
 
@@ -356,11 +376,12 @@ const SKIN_FRAG = `
     skin += vec3(0.42, 0.19, 0.33) * edge * (0.35 + 0.5 * backRim) * vCap;
     skin += vec3(0.36, 0.2, 0.09) * edge * backRim2 * 0.28 * vCap;
 
-    // Specular sheen: soft skin oils + narrow highlight.
+    // Specular sheen: uneven skin oils (fbm mask) + narrow highlight.
     vec3 halfKey = normalize(keyDir + viewDir);
     vec3 halfFill = normalize(fillDir + viewDir);
-    float specWide = pow(max(dot(n, halfKey), 0.0), uSpecPow) * uSpecAmt;
-    float specSoft = pow(max(dot(n, halfKey), 0.0), 18.0) * 0.014;
+    float sheen = 0.55 + 0.9 * fbm3(vBasePos * 13.0 + vec3(7.7, 2.2, 9.1));
+    float specWide = pow(max(dot(n, halfKey), 0.0), uSpecPow) * uSpecAmt * sheen;
+    float specSoft = pow(max(dot(n, halfKey), 0.0), 18.0) * 0.016 * sheen;
     float specFill = pow(max(dot(n, halfFill), 0.0), 34.0) * 0.009;
     float specMask = mix(0.35, 1.0, smoothstep(0.2, 0.8, lit)) * (1.0 - occlusion * 0.8) * vCap;
     vec3 specCol = vec3(1.0, 0.94, 0.88) * (specWide + specSoft + specFill) * specMask;
@@ -380,38 +401,35 @@ const SKIN_FRAG = `
     float rr = av.z;
     float front = av.w;
 
-    // Natural areola: irregular feathered edge, fine tissue grain, Montgomery
-    // glands, a soft raised centre and a darker, softly lit nipple.
-    float ang = atan(auv.y, auv.x);
-    float tissue = noise3(vBasePos * 95.0) * 0.55 + noise3(vBasePos * 230.0) * 0.45;
-    float glandNoise = noise3(vBasePos * 150.0 + vec3(4.1, 2.3, 7.7));
-    float edgeWarp = (tissue - 0.5) * 0.010 + 0.0032 * sin(ang * 5.0 + tissue * 4.0);
-    float rrE = rr + edgeWarp;
-    float areolaOuter = (1.0 - smoothstep(0.030, 0.052, rrE)) * front;
-    float mound = (1.0 - smoothstep(0.013, 0.031, rrE)) * front;
-    float nipple = (1.0 - smoothstep(0.0072, 0.0132, rr + (glandNoise - 0.5) * 0.0024)) * front;
-    float glandRing = smoothstep(0.019, 0.026, rrE) * (1.0 - smoothstep(0.033, 0.043, rrE)) * front;
-    float glandBumps = smoothstep(0.60, 0.9, noise3(vec3(cos(ang) * 12.0, sin(ang) * 12.0, 2.0) + vBasePos * 42.0)) * glandRing;
-    float radial = 0.5 + 0.5 * sin(ang * 19.0 + rrE * 280.0 + tissue * 3.0);
+    // Areolae and nipples: perfect concentric circles in rest tangent space.
+    // Radii are exact — no noise on any edge, so nothing ever bleeds outside.
+    float tissue = noise3(vBasePos * 95.0) * 0.55 + noise3(vBasePos * 230.0) * 0.45; // grain only, never shape
+    float areolaOuter = (1.0 - smoothstep(0.026, 0.041, rr)) * front;
+    float areolaRim = smoothstep(0.018, 0.026, rr) * (1.0 - smoothstep(0.026, 0.041, rr)) * front;
+    float mound = (1.0 - smoothstep(0.012, 0.024, rr)) * front;
+    float nipple = (1.0 - smoothstep(0.0075, 0.0105, rr)) * front;
+    float puffy = (1.0 - smoothstep(0.0, 0.016, rr)) * front;
 
-    vec3 areolaCol = mix(uAreola * 0.80, uAreola, smoothstep(0.0, 0.034, rrE));
-    areolaCol *= 0.90 + 0.20 * tissue;
-    vec3 nippleCol = uNipple * (0.82 + 0.24 * lit) + uNipple * 0.12 * smoothstep(0.006, 0.0, rr);
-    vec3 paint = mix(areolaCol, nippleCol, nipple * 0.94);
-    paint *= 1.0 - 0.055 * glandRing * (1.0 - nipple) * (0.35 + 0.65 * radial);
-    // Soft contact shadow where the raised nipple meets the areola.
-    float collar = smoothstep(0.009, 0.015, rrE) * (1.0 - smoothstep(0.015, 0.023, rrE));
-    paint *= 1.0 - 0.18 * collar;
+    // Areola: skin-blended tint, a touch darker at the rim, faint tissue grain.
+    vec3 areolaCol = mix(uBase, uAreola, 0.66);
+    areolaCol = mix(areolaCol, areolaCol * 0.86, areolaRim);
+    areolaCol *= 0.97 + 0.05 * tissue;
+    // Nipple dome: brighter at the exact centre, falling off to the areola colour.
+    vec3 nippleCol = mix(uAreola, uNipple, 0.85);
+    nippleCol += vec3(0.055, 0.032, 0.026) * (1.0 - smoothstep(0.0, 0.006, rr));
+    vec3 paint = mix(areolaCol, nippleCol, nipple);
+    // Soft dome lighting from the top-left + tight wet highlight on the centre.
+    float domeLight = 0.5 + 0.5 * dot(normalize(auv + vec2(0.0001)), vec2(-0.45, 0.55));
+    paint *= 0.95 + 0.12 * domeLight * (mound * 0.65 + nipple * 0.35);
+    paint += vec3(1.0, 0.94, 0.9) * (specWide * 0.5 + specSoft * 0.62) * (0.22 + 0.78 * puffy);
+    // Feathered contact shadow just outside the nipple base.
+    paint *= 1.0 - 0.10 * smoothstep(0.008, 0.013, rr) * (1.0 - smoothstep(0.013, 0.02, rr));
 
-    float paintLit = 0.72 + 0.30 * lit + fill * 0.06;
+    float paintLit = 0.82 + 0.20 * lit + fill * 0.05;
     paint *= paintLit;
-    paint += vec3(0.012, 0.006, 0.004) * sss;
-    // Gentle top-left relief so the centre and glands read as soft tissue, not paint.
-    float hl = max(0.0, dot(normalize(auv + vec2(0.0001)), vec2(-0.42, 0.56)));
-    paint += vec3(0.085, 0.048, 0.034) * (nipple * 0.62 + mound * 0.22 + glandBumps * 0.34) * (0.22 + 0.78 * hl) * (0.45 + 0.55 * lit);
-    paint += vec3(1.0, 0.9, 0.84) * (specWide * 0.62 + specSoft * 0.72 + specFill * 0.5) * (0.42 + 0.95 * nipple);
+    paint += vec3(0.012, 0.006, 0.004) * sss * (0.4 + 0.6 * front);
 
-    skin = mix(skin, paint, areolaOuter * 0.9);
+    skin = mix(skin, paint, areolaOuter * 0.92);
 
     // Dark glossy heart stickers / tape (port of the original decoration SDF).
     if (uDecor > 0.5) {
@@ -653,12 +671,13 @@ export function TorsoStage({ look, onHit, onMiss, onReady, className }: Props) {
 
     /* ---------- Shared rendering state ---------- */
     const palette: SkinPalette = SKIN_TONES.skin;
+    const shade = NIPPLE_TONES.pink;
     const uniforms = {
       uBase: { value: new THREE.Vector3(...palette.base) },
       uLight: { value: new THREE.Vector3(...palette.light) },
       uDeep: { value: new THREE.Vector3(...palette.deep) },
-      uAreola: { value: new THREE.Vector3(...palette.areola) },
-      uNipple: { value: new THREE.Vector3(...palette.nipple) },
+      uAreola: { value: new THREE.Vector3(...shade.areola) },
+      uNipple: { value: new THREE.Vector3(...shade.nipple) },
       uSpecPow: { value: palette.specPow },
       uSpecAmt: { value: palette.specAmt },
       uDecor: { value: 0 },
@@ -1165,8 +1184,9 @@ export function TorsoStage({ look, onHit, onMiss, onReady, className }: Props) {
       uniforms.uBase.value.set(...tone.base);
       uniforms.uLight.value.set(...tone.light);
       uniforms.uDeep.value.set(...tone.deep);
-      uniforms.uAreola.value.set(...tone.areola);
-      uniforms.uNipple.value.set(...tone.nipple);
+      const shade = NIPPLE_TONES[next.nipple] ?? NIPPLE_TONES.pink;
+      uniforms.uAreola.value.set(...shade.areola);
+      uniforms.uNipple.value.set(...shade.nipple);
       uniforms.uSpecPow.value = tone.specPow;
       uniforms.uSpecAmt.value = tone.specAmt;
       uniforms.uDecor.value = DECOR_MODE[next.accessory] ?? 0;

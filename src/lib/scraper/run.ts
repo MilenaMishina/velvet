@@ -105,7 +105,7 @@ async function fetchAndIngest(site: SiteRow, urls: string[], batchSize: number, 
   return out;
 }
 
-export async function runScrape(options: { trigger?: string; siteIds?: string[]; pages?: number; batchSize?: number; skipSitemap?: boolean } = {}): Promise<RunSummary> {
+export async function runScrape(options: { trigger?: string; siteIds?: string[]; pages?: number; batchSize?: number; skipSitemap?: boolean; backfill?: boolean } = {}): Promise<RunSummary> {
   const lock = globalThis.__velvetScrapeLock;
   if (lock?.running && Date.now() - lock.startedAt < 15 * 60 * 1000) {
     return { runId: 0, ok: false, skipped: true, perSite: {}, totals: { fetched: 0, added: 0, updated: 0, errors: 0 }, keysUsed: [], message: 'A scrape is already running.' };
@@ -132,8 +132,16 @@ export async function runScrape(options: { trigger?: string; siteIds?: string[];
       // per-site sitemap / API / listing logic). No local network access is used.
       if (cloudAdapterOf(site)) {
         try {
-          const limit = Math.max(batchSize, 240);
-          const out = await runCloudAdapter(site, { pages, limit, maxAlbums: Math.min(limit, Math.max(pages * 10, 24)) });
+          // Backfill mode: deep archive walk (big per-pass caps, ~95s cloud budget).
+          // Normal mode: refresh the newest listing pages/sitemaps only.
+          const backfill = options.backfill === true;
+          const limit = backfill ? 2000 : Math.max(batchSize, 240);
+          const out = await runCloudAdapter(site, {
+            pages,
+            limit,
+            maxAlbums: backfill ? 3000 : Math.min(limit, Math.max(pages * 10, 24)),
+            backfill,
+          });
           if (out.keyLabel) keysUsed.add(out.keyLabel);
           const applied = await applyPostRecords(site.id, out.records);
           stats.discovered = out.scanned;
