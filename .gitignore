@@ -34,11 +34,8 @@ adsterra*.txt
 # vercel
 .vercel
 
-# scraped video database (local SQLite) — changes on every sync, so it is not
-# committed. A snapshot for deployment lives in /seed/ instead.
+# local data / scratch: never commit
 /data/
-
-# scratch: logs, fetched pages, cookie jars, downloaded API specs
 /.tmp/
 
 # typescript
@@ -47,16 +44,12 @@ adsterra*.txt
 # agent tooling metadata
 /.freebuff/
 
-# local tooling / scratch shipped in workspace but not part of the app
+# local tooling / handoff credentials — never commit
 /php-site/
 /screenshots/
 /juicyads.txt
-/.env.local
-/data/
-/.tmp/
-
-# handoff credentials — never commit
 /CREDENTIALS.local.md
 
-# raw seed exports (large, local only)
+# scraped seed exports + SQLite snapshots (large, local only;
+# scripts/seed-import.mjs loads seed-data/*/export into Postgres)
 /seed-data/
