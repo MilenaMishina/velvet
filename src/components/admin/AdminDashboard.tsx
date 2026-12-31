@@ -1000,6 +1000,7 @@ function SettingsTab({ data, onRefresh, toast }: { data: AdminData; onRefresh: (
   const [maintenanceBusy, setMaintenanceBusy] = useState(false);
   const [heroBusy, setHeroBusy] = useState(false);
   const [leaderboardBusy, setLeaderboardBusy] = useState(false);
+  const [safeBusy, setSafeBusy] = useState<'videos' | 'live' | null>(null);
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
@@ -1025,6 +1026,19 @@ function SettingsTab({ data, onRefresh, toast }: { data: AdminData; onRefresh: (
     const r = await api('/api/admin/settings', { method: 'PUT', body: JSON.stringify({ hero_enabled: next ? '1' : '0' }) });
     setHeroBusy(false);
     toast(r.ok ? 'ok' : 'err', r.ok ? (next ? 'Landing hero ON — the showcase is back at the top of the home page' : 'Landing hero OFF — the cards now start right at the top') : r.error || 'Failed');
+    await onRefresh(true);
+  };
+
+  const applySafeMode = async (key: 'safe_mode_videos' | 'safe_mode_live', next: boolean) => {
+    set(key, next ? '1' : '0');
+    const which = key === 'safe_mode_videos' ? 'videos' : 'live';
+    setSafeBusy(which);
+    const r = await api('/api/admin/settings', { method: 'PUT', body: JSON.stringify({ [key]: next ? '1' : '0' }) });
+    setSafeBusy(null);
+    const what = which === 'videos' ? 'Videos' : 'Live';
+    toast(r.ok ? 'ok' : 'err', r.ok
+      ? (next ? `Safe mode ON for ${what} — real content is hidden, sample cards are shown` : `Safe mode OFF for ${what} — real content is back`)
+      : r.error || 'Failed');
     await onRefresh(true);
   };
 
@@ -1067,10 +1081,46 @@ function SettingsTab({ data, onRefresh, toast }: { data: AdminData; onRefresh: (
   const maintenance = form.maintenance_mode === '1';
   const heroOn = form.hero_enabled !== '0';
   const leaderboardOn = form.arena_leaderboard_enabled !== '0';
+  const safeVideosOn = form.safe_mode_videos === '1';
+  const safeLiveOn = form.safe_mode_live === '1';
 
   return (
     <form onSubmit={save} className="space-y-6">
-      <SectionHead title="Settings" sub="The landing hero, arena leaderboard, maintenance mode, backdrop, copy and the AI companion." />
+      <SectionHead title="Settings" sub="Safe mode, the landing hero, arena leaderboard, maintenance mode, backdrop, copy and the AI companion." />
+
+      {/* ── Safe mode (build without explicit media) ─────────────────────── */}
+      <div className={cn('rounded-card border p-5 transition-colors', safeVideosOn || safeLiveOn ? 'border-success/45 bg-success/[0.04]' : 'border-line bg-surface')}>
+        <h3 className="inline-flex items-center gap-2 font-display text-lg font-extrabold"><ShieldCheck className="size-4 text-success" aria-hidden /> Safe mode — build without explicit media</h3>
+        <p className="mt-1 text-sm text-foreground-muted">When on, every real video, thumbnail and live room is hidden. A few sample cards with random, generated thumbnails take their place — so the site can be built, hosted or reviewed with no explicit images. Both switches apply immediately.</p>
+        <label className="mt-4 flex items-center justify-between gap-3 rounded-control border border-line bg-surface-sunken px-4 py-3">
+          <span>
+            <span className="block text-sm font-semibold">Videos &amp; thumbnails</span>
+            <span className="block text-xs text-foreground-subtle">
+              {safeVideosOn
+                ? 'ON — real videos are hidden. Only 8 sample cards with random thumbnails remain; watch pages show a sample screen.'
+                : 'OFF — real posts, thumbnails and players are shown.'} The switch applies immediately.
+            </span>
+          </span>
+          <button type="button" role="switch" aria-checked={safeVideosOn} disabled={safeBusy === 'videos'} onClick={() => void applySafeMode('safe_mode_videos', !safeVideosOn)} className={cn('relative h-6 w-11 shrink-0 rounded-pill transition-colors disabled:opacity-60', safeVideosOn ? 'bg-success' : 'bg-line-strong')}>
+            <span className={cn('absolute top-0.5 size-5 rounded-full bg-white shadow transition-transform', safeVideosOn ? 'translate-x-[1.375rem]' : 'translate-x-0.5')} />
+            {safeBusy === 'videos' ? <Loader2 className="absolute inset-0 m-auto size-3 animate-spin text-white" aria-hidden /> : null}
+          </button>
+        </label>
+        <label className="mt-3 flex items-center justify-between gap-3 rounded-control border border-line bg-surface-sunken px-4 py-3">
+          <span>
+            <span className="block text-sm font-semibold">Live section</span>
+            <span className="block text-xs text-foreground-subtle">
+              {safeLiveOn
+                ? 'ON — real live rooms are hidden. 8 sample rooms with random thumbnails remain; streams do not play.'
+                : 'OFF — real Stripchat rooms and streams are shown.'} The switch applies immediately.
+            </span>
+          </span>
+          <button type="button" role="switch" aria-checked={safeLiveOn} disabled={safeBusy === 'live'} onClick={() => void applySafeMode('safe_mode_live', !safeLiveOn)} className={cn('relative h-6 w-11 shrink-0 rounded-pill transition-colors disabled:opacity-60', safeLiveOn ? 'bg-success' : 'bg-line-strong')}>
+            <span className={cn('absolute top-0.5 size-5 rounded-full bg-white shadow transition-transform', safeLiveOn ? 'translate-x-[1.375rem]' : 'translate-x-0.5')} />
+            {safeBusy === 'live' ? <Loader2 className="absolute inset-0 m-auto size-3 animate-spin text-white" aria-hidden /> : null}
+          </button>
+        </label>
+      </div>
 
       {/* ── Landing hero toggle ──────────────────────────────────────────── */}
       <div className={cn('rounded-card border p-5 transition-colors', heroOn ? 'border-line bg-surface' : 'border-brass/40 bg-brass/[0.04]')}>
@@ -1174,17 +1224,10 @@ function SettingsTab({ data, onRefresh, toast }: { data: AdminData; onRefresh: (
             <span><span className="block text-sm font-semibold">Show the companion chat</span><span className="block text-xs text-foreground-subtle">Floating avatar + chat panel on every page.</span></span>
             <input type="checkbox" checked={form.chat_enabled !== '0'} onChange={(e) => set('chat_enabled', e.target.checked ? '1' : '0')} className="size-5 accent-[hsl(var(--primary))]" />
           </label>
-          <label className="block"><span className="text-xs font-bold text-foreground-muted">Character (avatar art)</span>
-            <select value={form.chat_persona || 'belle'} onChange={(e) => set('chat_persona', e.target.value)} className="mt-1 w-full rounded-control border border-line bg-surface-sunken px-3 py-2 text-sm outline-none focus:border-primary/70">
-              <option value="belle">Belle — red latex (default)</option>
-              <option value="kitty">Kitty — pink headphones</option>
-              <option value="girl_1">Girl 1 — wolf ears</option>
-              <option value="girl_2">Girl 2 — red braids</option>
-              <option value="girl_3">Girl 3 — orange top</option>
-              <option value="girl_4">Girl 4 — bunny</option>
-              <option value="girl_5">Girl 5 — gold dress</option>
-            </select>
-          </label>
+          <div className="rounded-control border border-line bg-surface-sunken px-4 py-3 text-xs text-foreground-subtle">
+            <span className="block text-sm font-semibold text-foreground">Avatar</span>
+            The companion uses the Velvet logo girl. The extra character art has been removed.
+          </div>
           <label className="block"><span className="text-xs font-bold text-foreground-muted">Name</span><input value={form.chat_name || ''} onChange={(e) => set('chat_name', e.target.value)} className="mt-1 w-full rounded-control border border-line bg-surface-sunken px-3 py-2 text-sm outline-none focus:border-primary/70" /></label>
           <label className="block"><span className="text-xs font-bold text-foreground-muted">Greeting</span><input value={form.chat_greeting || ''} onChange={(e) => set('chat_greeting', e.target.value)} className="mt-1 w-full rounded-control border border-line bg-surface-sunken px-3 py-2 text-sm outline-none focus:border-primary/70" /></label>
           <label className="block sm:col-span-2"><span className="text-xs font-bold text-foreground-muted">System prompt (personality)</span><textarea rows={3} value={form.chat_system_prompt || ''} onChange={(e) => set('chat_system_prompt', e.target.value)} className="mt-1 w-full rounded-control border border-line bg-surface-sunken px-3 py-2 text-sm outline-none focus:border-primary/70" /></label>

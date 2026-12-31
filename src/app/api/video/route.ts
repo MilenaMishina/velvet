@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 
-import { one } from '@/lib/db';
+import { getSettings, one } from '@/lib/db';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -69,6 +69,11 @@ async function resolveVideoCelebs(postId: string, signal: AbortSignal): Promise<
 }
 
 async function forward(request: NextRequest, method: 'GET' | 'HEAD') {
+  // Safe mode for videos: never resolve or stream a real file.
+  const settings = await getSettings().catch(() => ({} as Record<string, string>));
+  if (settings.safe_mode_videos === '1') {
+    return NextResponse.json({ error: 'Video playback is hidden in Safe mode.' }, { status: 403 });
+  }
   const params = request.nextUrl.searchParams;
   const raw = params.get('url') || '';
   const postId = params.get('post') || '';

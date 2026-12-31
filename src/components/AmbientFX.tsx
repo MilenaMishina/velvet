@@ -12,6 +12,20 @@ export function AmbientFX() {
   const pathname = usePathname();
   const barRef = useRef<HTMLSpanElement | null>(null);
 
+  // Route entrance: lift #main in once per navigation. The class is removed
+  // after the animation so later DOM updates inside the page never re-trigger it.
+  useEffect(() => {
+    const main = document.getElementById('main');
+    if (!main) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    main.classList.remove('page-enter');
+    // Force a reflow so re-adding the class restarts the animation.
+    void main.offsetWidth;
+    main.classList.add('page-enter');
+    const t = window.setTimeout(() => main.classList.remove('page-enter'), 520);
+    return () => window.clearTimeout(t);
+  }, [pathname]);
+
   useEffect(() => {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let raf = 0;
@@ -54,6 +68,7 @@ export function AmbientFX() {
       <div aria-hidden className="ambient-aura" />
       <div aria-hidden className="ambient-grain" />
       <span key={pathname} aria-hidden className="route-flash" />
+      <div aria-hidden className="cine-vignette" />
     </>
   );
 }

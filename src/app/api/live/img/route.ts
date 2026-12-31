@@ -1,5 +1,7 @@
 import type { NextRequest } from 'next/server';
 
+import { getSettings } from '@/lib/db';
+
 export const dynamic = 'force-dynamic';
 
 /**
@@ -12,6 +14,9 @@ export const dynamic = 'force-dynamic';
 const HOST_RE = /(^|\.)(doppiocdn\.com|strpst\.com|stripchat\.com|stripcdn\.com|growcdnssedge\.com)$/i;
 
 export async function GET(request: NextRequest) {
+  // Safe mode for Live: never proxy a real snapshot image.
+  const settings = await getSettings().catch(() => ({} as Record<string, string>));
+  if (settings.safe_mode_live === '1') return new Response('Hidden in Safe mode', { status: 404 });
   const raw = request.nextUrl.searchParams.get('u') || '';
   let target: URL;
   try {

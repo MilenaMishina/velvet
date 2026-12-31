@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { AlertCircle, ArrowRight, AtSign, Check, Eye, EyeOff, Flame, Loader2, Lock, Mail, Sparkles, UserRound, X } from 'lucide-react';
 
 import { KissIcon } from '@/components/KissIcon';
-import { AuthScene } from '@/components/layout/HostPeek';
+import { AuthScene } from '@/components/layout/AuthScene';
 import { cn } from '@/lib/utils';
 
 function safeNext(raw: string | null): string {
@@ -92,7 +92,7 @@ function SignupForm({ welcomeKisses }: { welcomeKisses: number }) {
   };
 
   return (
-    <AuthScene host="girl1" line="New here? Let’s make it official.">
+    <AuthScene>
       <div className="auth-card">
         <div className="flex items-center gap-3.5">
           <span className="signal-gradient grid size-12 shrink-0 place-items-center rounded-2xl shadow-glow"><Flame className="size-5 text-primary-foreground" aria-hidden /></span>

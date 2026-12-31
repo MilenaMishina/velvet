@@ -83,7 +83,6 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             <CompanionChat
               enabled={settings.chat_enabled !== '0'}
               name={settings.chat_name || 'Belle'}
-              persona={settings.chat_persona || 'belle'}
               greeting={settings.chat_greeting || 'Hey you 😘 Ask me what to watch tonight.'}
             />
           </>

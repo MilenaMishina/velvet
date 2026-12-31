@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AlertCircle, Eye, EyeOff, KeyRound, Loader2, ShieldCheck } from 'lucide-react';
 
-import { AuthScene } from '@/components/layout/HostPeek';
+import { AuthScene } from '@/components/layout/AuthScene';
 
 export function AdminLogin() {
   const router = useRouter();
@@ -24,7 +24,7 @@ export function AdminLogin() {
   };
 
   return (
-    <AuthScene host="girl_5" line="Operators only, sweetheart.">
+    <AuthScene>
       <div className="auth-card panel relative w-full max-w-[25rem] rounded-card p-6 shadow-lifted sm:p-8">
         <div aria-hidden className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-primary/70 to-transparent" />
         <div className="flex items-center gap-3">

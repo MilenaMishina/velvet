@@ -95,16 +95,27 @@ export function Navbar() {
             const Icon = item.icon;
             const active = isActive(item.href);
             return (
-              <Link key={item.href} href={item.href} aria-current={active ? 'page' : undefined} className={cn('inline-flex items-center gap-1.5 rounded-pill px-3 py-2 text-[0.78rem] font-semibold transition-colors', active ? 'bg-surface-raised text-foreground' : 'text-foreground-muted hover:text-foreground')}>
-                <Icon className="size-3.5" aria-hidden />
+              <Link
+                key={item.href}
+                href={item.href}
+                aria-current={active ? 'page' : undefined}
+                className={cn(
+                  'group/nav relative inline-flex items-center gap-1.5 rounded-pill px-3 py-2 text-[0.78rem] font-semibold transition-all duration-300',
+                  active
+                    ? 'bg-surface-raised text-foreground shadow-[inset_0_0_0_1px_hsl(var(--primary)/0.3),0_10px_26px_-16px_hsl(var(--primary)/0.65)]'
+                    : 'text-foreground-muted hover:bg-surface-raised/60 hover:text-foreground',
+                )}
+              >
+                <Icon className={cn('size-3.5 transition-colors duration-300', active ? 'text-primary' : 'text-foreground-subtle group-hover/nav:text-foreground-muted')} aria-hidden />
                 {item.label}
+                {active ? <span aria-hidden className="signal-gradient absolute inset-x-3.5 -bottom-px h-[2px] rounded-pill" /> : null}
               </Link>
             );
           })}
         </nav>
 
         <form onSubmit={submit} className="mx-auto flex min-w-0 max-w-md flex-1 justify-center" role="search">
-          <label className="panel flex h-10 w-full items-center gap-2 rounded-pill px-4 focus-within:border-primary/60">
+          <label className="panel flex h-10 w-full items-center gap-2 rounded-pill px-4 transition-all duration-300 focus-within:border-primary/60 focus-within:shadow-[0_0_0_3px_hsl(var(--primary)/0.12),0_0_34px_-12px_hsl(var(--primary)/0.65)]">
             <Search className="size-4 shrink-0 text-foreground-subtle" aria-hidden />
             <input ref={searchRef} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search titles, models, tags…" aria-label="Search" className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-foreground-subtle" />
             <kbd className="hidden shrink-0 rounded border border-line px-1.5 py-0.5 text-[0.6rem] font-bold text-foreground-subtle md:inline">/</kbd>
@@ -179,7 +190,8 @@ export function MobileBottomNav() {
         const Icon = it.icon;
         const active = it.href === '/' ? pathname === '/' : pathname.startsWith(it.href);
         return (
-          <Link key={it.href} href={it.href} className={cn('flex flex-col items-center gap-0.5 py-2.5 text-[0.62rem] font-bold', active ? 'text-primary' : 'text-foreground-subtle')}>
+          <Link key={it.href} href={it.href} aria-current={active ? 'page' : undefined} className={cn('relative flex flex-col items-center gap-0.5 py-2.5 text-[0.62rem] font-bold transition-colors', active ? 'text-primary' : 'text-foreground-subtle')}>
+            {active ? <span aria-hidden className="signal-gradient absolute inset-x-5 top-0 h-[2px] rounded-pill" /> : null}
             <Icon className="size-4" aria-hidden />
             {it.label}
           </Link>

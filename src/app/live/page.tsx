@@ -18,6 +18,7 @@ export default async function LivePage() {
     getLiveRooms({ limit: 60, sort: 'popular' }),
   ]);
   const enabled = settings.live_enabled !== '0';
+  const safeLive = settings.safe_mode_live === '1';
   const heading = settings.live_heading || 'Velvet Live';
   const reqHeaders = headers();
   const headerCountry = (reqHeaders.get('cf-ipcountry') || reqHeaders.get('x-vercel-ip-country') || reqHeaders.get('x-country-code') || '').toLowerCase();
@@ -40,13 +41,15 @@ export default async function LivePage() {
                 {enabled ? <span className="absolute inline-flex size-full animate-ping rounded-full bg-danger opacity-70" /> : null}
                 <span className="relative inline-flex size-2 rounded-full bg-danger" />
               </span>
-              {enabled ? 'Live now' : 'Paused'}
+              {!enabled ? 'Paused' : safeLive ? 'Sample rooms · Safe mode' : 'Live now'}
             </p>
             <h1 className="mt-3 inline-flex items-center gap-3 font-display text-4xl font-extrabold tracking-[-0.045em] sm:text-6xl">
               <span className="signal-text bg-[length:200%_auto] animate-[brandSheen_7s_ease-in-out_infinite]">{heading}</span>
             </h1>
             <p className="mt-2 max-w-2xl text-sm text-foreground-muted">
-              Browse live Stripchat rooms by country, category and popularity. Pick a room to open the theater — nothing plays until you choose.
+              {safeLive
+                ? 'Safe mode is on for Live. Real rooms and streams are hidden — 8 sample rooms with generated thumbnails are shown instead.'
+                : 'Browse live Stripchat rooms by country, category and popularity. Pick a room to open the theater — nothing plays until you choose.'}
             </p>
           </div>
           <p className="inline-flex w-fit items-center gap-2 rounded-pill border border-line bg-surface/70 px-4 py-2 text-xs font-bold text-foreground-muted backdrop-blur-sm">

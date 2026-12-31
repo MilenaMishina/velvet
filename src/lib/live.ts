@@ -1,4 +1,5 @@
 import { serverEnv } from '@/lib/env';
+import { demoLiveRooms, safeMode } from '@/lib/safe-mode';
 import {
   isLiveGender,
   isLiveSort,
@@ -88,6 +89,15 @@ export async function getLiveRooms(query: LiveQuery = {}): Promise<LiveFeed> {
   const sort: LiveSort = query.sort && isLiveSort(query.sort) ? query.sort : 'popular';
   const country = query.country && isValidCountry(query.country) ? query.country : '';
   const tag = query.tag && isValidTag(query.tag) ? query.tag : '';
+
+  // Safe mode for Live: real rooms are hidden, only generated sample rooms remain
+  // (generated thumbnails, no stream URL). Nothing is fetched from Stripchat.
+  const safe = await safeMode().catch(() => ({ videos: false, live: false }));
+  if (safe.live) {
+    const all = demoLiveRooms(country);
+    const rooms = offset > 0 ? [] : all.slice(0, limit);
+    return { rooms, total: all.length, nextOffset: offset + rooms.length, hasMore: false };
+  }
 
   // The API's gender parameter only filters girls reliably; "couples & groups"
   // is served by over-fetching the mixed feed and filtering non-female rooms here.

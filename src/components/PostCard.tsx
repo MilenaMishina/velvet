@@ -49,11 +49,11 @@ export function PostCard({ post, priority, rank, size = 'default', unlocked }: P
           <div aria-hidden className="absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-black/80 via-black/15 to-transparent" />
 
           {rank != null ? (
-            <span className="absolute left-2 top-2 grid size-8 place-items-center rounded-full bg-black/70 font-display text-sm font-extrabold text-brass backdrop-blur-sm">
+            <span className="absolute left-2 top-2 grid size-8 place-items-center rounded-full bg-black/75 font-display text-sm font-extrabold text-brass shadow-[0_0_16px_-4px_hsl(36_78%_60%/0.7)] ring-1 ring-brass/50 backdrop-blur-sm">
               {rank}
             </span>
           ) : (
-            <span className="absolute left-2 top-2 max-w-[68%] truncate rounded-md bg-black/65 px-2 py-0.5 text-[0.6rem] font-bold uppercase tracking-[0.08em] text-white/90 backdrop-blur-sm">
+            <span className="absolute left-2 top-2 max-w-[68%] truncate rounded-md bg-black/65 px-2 py-0.5 text-[0.6rem] font-bold uppercase tracking-[0.08em] text-white/90 ring-1 ring-white/10 backdrop-blur-sm">
               {post.siteName}
             </span>
           )}

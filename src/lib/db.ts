@@ -412,6 +412,9 @@ const DEFAULT_SETTINGS: Record<string, string> = {
   welcome_kisses: '25',
   // Homepage showcase hero (set to '0' to hide it and move the cards up)
   hero_enabled: '1',
+  // Safe mode: hide all real videos/live rooms and show a few generated sample cards.
+  safe_mode_videos: '0',
+  safe_mode_live: '0',
   site_notice: '',
   gallery_heading: 'The Gallery',
   gallery_subheading: 'Hand-picked photo sets, uploaded by the Velvet editors.',

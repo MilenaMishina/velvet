@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { headers } from 'next/headers';
-import { ArrowUpRight, Eye, Flame, Heart, Play, TrendingUp } from 'lucide-react';
+import { ArrowUpRight, Eye, Flame, Heart, Play, Sparkles, TrendingUp } from 'lucide-react';
 
 import { HeroFX } from '@/components/HeroFX';
 import { HomeLiveStrip } from '@/components/HomeLiveStrip';
@@ -13,6 +13,7 @@ import { SiteCard } from '@/components/SiteCard';
 import { getSettings } from '@/lib/db';
 import { formatCompactNumber } from '@/lib/format';
 import { getHomeData, listPosts } from '@/lib/queries';
+import { safeMode } from '@/lib/safe-mode';
 
 const HOME_PAGE_SIZE = 24;
 
@@ -25,17 +26,19 @@ export const dynamic = 'force-dynamic';
 
 export default async function HomePage({ searchParams }: { searchParams: { page?: string } }) {
   const requestedPage = Math.max(1, Number.parseInt(searchParams.page || '1', 10) || 1);
-  const [data, settings, firstPage] = await Promise.all([
+  const [data, settings, firstPage, safe] = await Promise.all([
     getHomeData(),
     getSettings(),
     listPosts({ sort: 'newest', page: requestedPage, perPage: HOME_PAGE_SIZE, excludePinned: true }),
+    safeMode(),
   ]);
   const lastPage = Math.max(1, Math.ceil(firstPage.total / HOME_PAGE_SIZE));
   const latest = requestedPage > lastPage && firstPage.total > 0
     ? await listPosts({ sort: 'newest', page: lastPage, perPage: HOME_PAGE_SIZE, excludePinned: true })
     : firstPage;
   const totalPages = Math.max(1, Math.ceil(latest.total / HOME_PAGE_SIZE));
-  const showHero = settings.hero_enabled !== '0';
+  // Safe mode hides the showcase hero too: its deck must never show real photos.
+  const showHero = settings.hero_enabled !== '0' && !safe.videos;
   const trending = data.trending.slice(0, 10);
   const houses = data.sites.filter((s) => s.enabled);
   const featured = data.trending.slice(0, 1).map((p) => ({ id: p.id, title: p.title, thumb: p.media[0]?.thumbnailUrl || p.thumbnailUrl }));
@@ -97,8 +100,8 @@ export default async function HomePage({ searchParams }: { searchParams: { page?
       ) : null}
 
       <div className={`mx-auto max-w-[1720px] px-4 sm:px-6 lg:px-8 ${showHero ? '' : 'pt-8'}`}>
-        {/* ── Pick up where you left off ─────────────────────────────────────── */}
-        <RecentlyViewed />
+        {/* ── Pick up where you left off (never in Safe mode: it stores real covers) ── */}
+        {!safe.videos ? <RecentlyViewed /> : null}
 
         {/* ── Houses ──────────────────────────────────────────────────────────── */}
         <section id="houses" aria-labelledby="houses-heading" className="scroll-mt-24">
@@ -202,7 +205,10 @@ export default async function HomePage({ searchParams }: { searchParams: { page?
         {data.pinned.length > 0 ? (
           <Reveal as="section" aria-labelledby="pinned-heading" className="mt-12">
             <div className="mb-4 flex items-end justify-between gap-4">
-              <h2 id="pinned-heading" className="font-display text-2xl font-extrabold tracking-[-0.03em] sm:text-3xl">Pinned by the editors</h2>
+              <div>
+                <p className="kicker"><Sparkles className="size-3.5" aria-hidden /> Editor&rsquo;s picks</p>
+                <h2 id="pinned-heading" className="mt-2 font-display text-2xl font-extrabold tracking-[-0.03em] sm:text-3xl">Pinned by the editors</h2>
+              </div>
             </div>
             <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-4 lg:grid-cols-6">
               {data.pinned.map((post) => <PostCard key={post.id} post={post} size="compact" />)}

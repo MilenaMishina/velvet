@@ -9,23 +9,37 @@ import { LikeButton } from '@/components/LikeButton';
 import { Paywall } from '@/components/Paywall';
 import { PhotoGallery } from '@/components/PhotoGallery';
 import { PostCard } from '@/components/PostCard';
+import { SafeWatch } from '@/components/SafeWatch';
 import { WatchMemory } from '@/components/RecentlyViewed';
 import { WatchPlayer } from '@/components/WatchPlayer';
 import { isAdminRequest } from '@/lib/admin';
 import { getCurrentUser } from '@/lib/auth';
 import { formatRelativeTime } from '@/lib/format';
 import { getPostById, likedPostIds, relatedPosts } from '@/lib/queries';
+import { demoPostById, demoPosts, demoRelatedPosts, safeMode } from '@/lib/safe-mode';
 import { getBalance, hasUnlocked } from '@/lib/wallet';
 
 export const dynamic = 'force-dynamic';
 
 export async function generateMetadata({ params }: { params: { id: string } }): Promise<Metadata> {
+  const { videos: safe } = await safeMode();
+  if (safe) {
+    const sample = demoPostById(params.id) ?? demoPosts()[0];
+    return { title: sample ? `${sample.title} — Safe mode` : 'Sample video — Safe mode' };
+  }
   const post = await getPostById(params.id);
   if (!post) return { title: 'Post not found' };
   return { title: post.title, description: post.description || undefined, openGraph: { images: post.thumbnailUrl ? [post.thumbnailUrl] : [] } };
 }
 
 export default async function WatchPage({ params, searchParams }: { params: { id: string }; searchParams: { v?: string } }) {
+  // Safe mode for videos: every real post is hidden. Show a sample watch page
+  // built only from generated data — the database is never queried here.
+  const safe = await safeMode();
+  if (safe.videos) {
+    const sample = demoPostById(params.id) ?? demoPosts()[0]!;
+    return <SafeWatch post={sample} related={demoRelatedPosts(sample.id, 8)} />;
+  }
   const post = await getPostById(params.id);
   if (!post || post.kind === 'unknown') notFound();
   const [user, related, adminView] = await Promise.all([getCurrentUser(), relatedPosts(post, 8), isAdminRequest()]);

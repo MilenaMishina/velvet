@@ -10,7 +10,8 @@ import { ShowcaseDeck } from './ShowcaseDeck';
 import { cn } from '@/lib/utils';
 
 // Inlined fallback so the deck still works if the manifest fetch fails.
-const FALLBACK = Array.from({ length: 12 }, (_, i) => `/showcase/s${String(i + 1).padStart(2, '0')}.webp`);
+// These are generated placeholder gradients (no photos ship in this repo).
+const FALLBACK = Array.from({ length: 12 }, (_, i) => `/api/placeholder?seed=showcase-${String(i + 1).padStart(2, '0')}`);
 
 export function ShowcaseStage({ className, holdMs }: { className?: string; holdMs?: number }) {
   const [images, setImages] = useState<string[]>(FALLBACK);

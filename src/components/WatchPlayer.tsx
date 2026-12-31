@@ -150,7 +150,7 @@ export function WatchPlayer({ postId, media, initialMediaId, initialViews, initi
 
   return (
     <div className="space-y-4">
-      <div ref={frameRef} className="relative overflow-hidden rounded-card border border-line bg-black">
+      <div ref={frameRef} className="relative overflow-hidden rounded-card border border-line bg-black shadow-lifted ring-1 ring-white/[0.06]">
         {isDirectVideo ? (
           <video
             ref={videoRef}

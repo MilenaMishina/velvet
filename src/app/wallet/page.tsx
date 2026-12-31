@@ -39,7 +39,7 @@ export default async function WalletPage() {
   return (
     <div className="mx-auto max-w-[1720px] px-4 py-10 sm:px-6 lg:px-8">
       {/* ── Balance hero ─────────────────────────────────────────────────── */}
-      <section className="relative overflow-hidden rounded-card border border-primary/25 bg-surface shadow-lifted">
+      <section className="edge-top-light relative overflow-hidden rounded-card border border-primary/25 bg-surface shadow-lifted">
         <div aria-hidden className="pointer-events-none absolute inset-0">
           <div className="absolute inset-0 bg-[radial-gradient(55rem_26rem_at_10%_-30%,hsl(345_94%_52%/0.35),transparent_62%),radial-gradient(44rem_24rem_at_92%_0%,hsl(278_88%_60%/0.24),transparent_60%)]" />
           <div className="hero-grid absolute inset-0 opacity-40" />
@@ -81,9 +81,17 @@ export default async function WalletPage() {
             <LockKeyhole className="size-5 text-primary" aria-hidden /> Your unlocked posts
           </h2>
           {unlocked.length === 0 ? (
-            <p className="mt-4 rounded-card border border-dashed border-line-strong bg-surface/50 p-8 text-center text-sm text-foreground-muted">
-              Nothing unlocked yet. Open any locked post and spend Kisses to add it here.
-            </p>
+            <div className="empty-state mt-5">
+              <span className="empty-state-icon" aria-hidden><LockKeyhole className="size-7" /></span>
+              <h3 className="mt-5 font-display text-xl font-extrabold tracking-[-0.02em]">Nothing unlocked yet</h3>
+              <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-foreground-muted">
+                Open any locked post and spend Kisses to add it here. An unlock stays on your account for good.
+              </p>
+              <div className="suggest-row mt-5">
+                <Link href="/trending" className="chip chip-active">Find something worth unlocking</Link>
+                <Link href="/#latest" className="chip">Fresh uploads</Link>
+              </div>
+            </div>
           ) : (
             <div className="mt-5 grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-4 xl:grid-cols-4">
               {unlocked.map((post) => <PostCard key={post.id} post={post} unlocked />)}
@@ -95,13 +103,16 @@ export default async function WalletPage() {
         <aside>
           <h2 className="font-display text-2xl font-extrabold tracking-[-0.03em]">History</h2>
           {ledger.length === 0 ? (
-            <p className="mt-4 rounded-card border border-line bg-surface p-5 text-sm text-foreground-muted">No Kisses activity yet.</p>
+            <div className="mt-4 rounded-card border border-dashed border-line-strong/80 bg-surface/50 p-6 text-center">
+              <p className="text-sm font-semibold text-foreground-muted">No Kisses activity yet.</p>
+              <p className="mt-1 text-xs leading-relaxed text-foreground-subtle">Welcome Kisses and unlocks will show up here with their dates.</p>
+            </div>
           ) : (
             <ul className="mt-4 space-y-2">
               {ledger.map((row) => {
                 const gain = row.delta > 0;
                 return (
-                  <li key={row.id} className="flex items-start gap-3 rounded-card border border-line bg-surface px-4 py-3">
+                  <li key={row.id} className="ledger-row flex items-start gap-3 rounded-card border border-line bg-surface px-4 py-3">
                     <span className={`mt-0.5 grid size-8 shrink-0 place-items-center rounded-full ${gain ? 'bg-success/15 text-success' : 'bg-primary/15 text-primary'}`}>
                       {gain ? <ArrowDownLeft className="size-4" aria-hidden /> : <ArrowUpRight className="size-4" aria-hidden />}
                     </span>

@@ -312,3 +312,180 @@
     animation: none !important; transition: none !important;
   }
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   VELVET AAA — CINEMATIC PASS II
+   Page heroes · empty states · legal editorial · search hero · depth & motion.
+   Every primitive degrades cleanly with prefers-reduced-motion.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* ── Route entrance: #main lifts in once per navigation (toggled by PageEnter) ── */
+@keyframes pageRise {
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 1; transform: none; }
+}
+.page-enter { animation: pageRise 420ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+/* ── Cinematic vignette: darkens only the outermost frame, never the copy ── */
+.cine-vignette {
+  position: fixed; inset: 0; z-index: 40; pointer-events: none;
+  background: radial-gradient(135% 105% at 50% 40%, transparent 64%, rgb(4 2 8 / 0.38) 100%);
+}
+
+/* ── Interior page hero: a staged masthead for every non-home page ─────────── */
+.page-hero {
+  position: relative; isolation: isolate; overflow: hidden;
+  border-bottom: 1px solid hsl(var(--line) / 0.7);
+}
+.page-hero::before {
+  content: ''; position: absolute; inset: 0; z-index: -2; pointer-events: none;
+  background:
+    radial-gradient(52rem 24rem at 12% -30%, hsl(345 94% 56% / 0.16), transparent 62%),
+    radial-gradient(44rem 22rem at 88% -10%, hsl(278 88% 60% / 0.13), transparent 60%),
+    radial-gradient(38rem 20rem at 50% 125%, hsl(36 78% 60% / 0.07), transparent 64%);
+}
+.page-hero::after {
+  content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background-image:
+    linear-gradient(hsl(var(--fg) / 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, hsl(var(--fg) / 0.04) 1px, transparent 1px);
+  background-size: 56px 56px;
+  -webkit-mask-image: radial-gradient(85% 95% at 50% 0%, #000 0%, transparent 78%);
+  mask-image: radial-gradient(85% 95% at 50% 0%, #000 0%, transparent 78%);
+}
+.page-hero-edge {
+  position: absolute; inset-inline: 0; bottom: -1px; height: 1px; pointer-events: none;
+  background: linear-gradient(90deg, transparent, hsl(var(--primary) / 0.42) 30%, hsl(var(--accent) / 0.3) 62%, transparent);
+}
+
+/* ── Empty states: a dashed velvet frame with a lit medallion, never a grey box ── */
+.empty-state {
+  position: relative; isolation: isolate; overflow: hidden;
+  border-radius: 1.5rem; border: 1px dashed hsl(var(--line-strong) / 0.85);
+  background: linear-gradient(155deg, hsl(var(--surface) / 0.62), hsl(268 40% 5% / 0.55));
+  padding: 3.25rem 1.5rem; text-align: center;
+  transition: border-color 320ms ease;
+}
+.empty-state:hover { border-color: hsl(var(--primary) / 0.45); }
+.empty-state::before {
+  content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(30rem 14rem at 50% -20%, hsl(345 94% 58% / 0.14), transparent 66%),
+    radial-gradient(22rem 12rem at 85% 120%, hsl(278 88% 62% / 0.1), transparent 66%);
+}
+.empty-state-icon {
+  position: relative; display: grid; place-items: center; width: 4.25rem; height: 4.25rem; margin: 0 auto;
+  border-radius: 1.35rem; color: hsl(var(--primary));
+  border: 1px solid hsl(var(--primary) / 0.4);
+  background:
+    radial-gradient(circle at 50% 22%, hsl(var(--primary) / 0.24), transparent 68%),
+    hsl(var(--surface-raised) / 0.9);
+  box-shadow: 0 18px 40px -20px hsl(var(--primary) / 0.55), inset 0 1px 0 hsl(var(--fg) / 0.08);
+}
+.empty-state-icon::after {
+  content: ''; position: absolute; inset: -7px; border-radius: 1.65rem;
+  border: 1px solid hsl(var(--primary) / 0.18);
+}
+
+/* ── Legal editorial: the paperwork reads like a Velvet document ────────────── */
+.legal-doc { position: relative; }
+.legal-doc h1 {
+  font-family: var(--font-display), sans-serif;
+  font-size: clamp(2.1rem, 4.2vw, 3rem); font-weight: 800;
+  letter-spacing: -0.042em; line-height: 1;
+}
+.legal-doc h1::after {
+  content: ''; display: block; width: 4.5rem; height: 3px; margin-top: 1rem;
+  border-radius: 999px; background: var(--signal);
+  box-shadow: 0 0 18px hsl(var(--primary) / 0.55);
+}
+.legal-doc h2 {
+  display: flex; align-items: center; gap: 0.65rem;
+  margin-top: 2.7rem; font-family: var(--font-display), sans-serif;
+  font-size: 1.15rem; font-weight: 800; letter-spacing: -0.015em; color: hsl(var(--fg));
+}
+.legal-doc h2::before {
+  content: ''; flex: none; width: 3px; height: 1.15em; border-radius: 999px;
+  background: var(--signal); box-shadow: 0 0 12px hsl(var(--primary) / 0.5);
+}
+.legal-doc p {
+  margin-top: 0.95rem; max-width: 68ch;
+  font-size: 0.95rem; line-height: 1.8; color: hsl(var(--fg-muted));
+}
+.legal-doc h1 + p { margin-top: 1.35rem; font-size: 1.02rem; color: hsl(var(--fg-muted)); }
+.legal-doc ul { margin-top: 1.1rem; display: grid; gap: 0.6rem; }
+.legal-doc li {
+  position: relative; padding-left: 1.4rem;
+  font-size: 0.92rem; line-height: 1.7; color: hsl(var(--fg-muted));
+}
+.legal-doc li::before {
+  content: ''; position: absolute; left: 0.15rem; top: 0.62em;
+  width: 5px; height: 5px; border-radius: 999px;
+  background: hsl(var(--primary) / 0.85); box-shadow: 0 0 8px hsl(var(--primary) / 0.65);
+}
+.legal-doc strong { color: hsl(var(--fg)); font-weight: 700; }
+.legal-doc a { color: hsl(var(--primary)); text-underline-offset: 3px; }
+.legal-doc a:hover { text-decoration-color: hsl(var(--primary) / 0.4); }
+
+/* ── Search hero input: one big glass instrument, lit on focus ──────────────── */
+.search-hero {
+  position: relative; display: flex; align-items: center; gap: 0.75rem;
+  width: 100%; max-width: 42rem; margin: 0 auto;
+  border-radius: 999px; border: 1px solid hsl(var(--line-strong) / 0.8);
+  background: hsl(var(--surface) / 0.72);
+  -webkit-backdrop-filter: blur(20px) saturate(140%); backdrop-filter: blur(20px) saturate(140%);
+  padding: 0.45rem 0.5rem 0.45rem 1.35rem;
+  box-shadow: inset 0 1px 0 hsl(var(--fg) / 0.06), 0 26px 60px -34px hsl(270 70% 1% / 0.95);
+  transition: border-color 240ms ease, box-shadow 240ms ease;
+}
+.search-hero:focus-within {
+  border-color: hsl(var(--primary) / 0.65);
+  box-shadow:
+    inset 0 1px 0 hsl(var(--fg) / 0.08),
+    0 0 0 4px hsl(var(--primary) / 0.13),
+    0 0 46px -12px hsl(var(--primary) / 0.55),
+    0 26px 60px -34px hsl(270 70% 1% / 0.95);
+}
+.search-hero input {
+  flex: 1; min-width: 0; background: transparent; border: 0; outline: none;
+  font-size: 1rem; font-weight: 600; color: hsl(var(--fg));
+  padding: 0.7rem 0;
+}
+.search-hero input::placeholder { color: hsl(var(--fg-subtle)); font-weight: 500; }
+.search-hero-go {
+  display: grid; place-items: center; flex: none; width: 2.9rem; height: 2.9rem;
+  border-radius: 999px; color: hsl(var(--primary-fg));
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms ease;
+}
+.search-hero-go:hover { transform: scale(1.06); box-shadow: 0 0 0 1px hsl(var(--primary) / 0.5), 0 0 34px -8px hsl(var(--primary) / 0.7); }
+.search-hero-go:active { transform: scale(0.96); }
+
+/* ── Suggestion chips row used inside empty states and search landing ───────── */
+.suggest-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem; }
+
+/* ── Depth helpers: glass panel + lifted hairline edge ──────────────────────── */
+.glass-deep {
+  background: hsl(var(--surface) / 0.74);
+  -webkit-backdrop-filter: blur(20px) saturate(150%); backdrop-filter: blur(20px) saturate(150%);
+  border: 1px solid hsl(var(--line) / 0.85);
+  box-shadow: inset 0 1px 0 hsl(var(--fg) / 0.06), 0 30px 70px -40px hsl(270 70% 1% / 0.95);
+}
+.edge-top-light { position: relative; }
+.edge-top-light::before {
+  content: ''; position: absolute; inset-inline: 12%; top: 0; height: 1px; pointer-events: none;
+  background: linear-gradient(90deg, transparent, hsl(var(--fg) / 0.22), transparent);
+}
+
+/* ── Ledger / history rows get the same hover language as the rest of the site ── */
+.ledger-row {
+  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1), border-color 260ms ease, box-shadow 260ms ease;
+}
+.ledger-row:hover {
+  transform: translateX(3px); border-color: hsl(var(--primary) / 0.4);
+  box-shadow: 0 14px 34px -24px hsl(270 70% 1% / 0.95);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-enter { animation: none !important; }
+  .empty-state, .search-hero, .ledger-row { transition: none !important; }
+}

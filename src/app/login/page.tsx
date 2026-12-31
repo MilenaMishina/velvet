@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { AlertCircle, ArrowRight, Eye, EyeOff, Flame, Loader2, Lock, Mail, ShieldCheck, Sparkles } from 'lucide-react';
 
-import { AuthScene } from '@/components/layout/HostPeek';
+import { AuthScene } from '@/components/layout/AuthScene';
 
 function safeNext(raw: string | null): string {
   if (!raw || !raw.startsWith('/') || raw.startsWith('//')) return '/';
@@ -36,7 +36,7 @@ function LoginForm() {
   };
 
   return (
-    <AuthScene host="kitty" line="Welcome back. I kept your seat warm.">
+    <AuthScene>
       <div className="auth-card">
         <div className="flex items-center gap-3.5">
           <span className="signal-gradient grid size-12 shrink-0 place-items-center rounded-2xl shadow-glow"><Flame className="size-5 text-primary-foreground" aria-hidden /></span>

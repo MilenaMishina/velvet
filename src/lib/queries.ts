@@ -1,5 +1,6 @@
 import { ensureBooted } from '@/lib/boot';
 import { cached, invalidateCaches, many, one, query, tx } from '@/lib/db';
+import { demoPostById, demoPosts, demoRelatedPosts, safeMode } from '@/lib/safe-mode';
 import { ensureSites } from '@/lib/scraper/sites';
 
 export interface SiteInfo {
@@ -157,7 +158,17 @@ const POST_SELECT = `
 
 export async function listSitesWithCounts(): Promise<SiteInfo[]> {
   await ensureBooted();
-  return cached('sites-with-counts', 60_000, listSitesWithCountsUncached);
+  const { videos: safe } = await safeMode();
+  return cached('sites-with-counts:' + (safe ? 'safe' : 'live'), 60_000, async () => {
+    const sites = await listSitesWithCountsUncached();
+    if (!safe) return sites;
+    // Safe mode: show only the sample counts so the house cards match the grid.
+    const demo = demoPosts();
+    return sites.map((site) => {
+      const n = demo.filter((p) => p.siteId === site.id).length;
+      return { ...site, postCount: n, videoCount: n, todayCount: n, lastScrapedAt: null };
+    });
+  });
 }
 
 async function listSitesWithCountsUncached(): Promise<SiteInfo[]> {
@@ -224,6 +235,8 @@ export interface PostPage {
 
 export async function listPosts(params: ListPostsParams = {}): Promise<PostPage> {
   await ensureBooted();
+  const { videos: safe } = await safeMode();
+  if (safe) return demoListPosts(params);
   const cacheKey = 'posts:' + JSON.stringify([
     params.siteId || '', params.category || '', params.kind || '', params.sort || 'newest',
     params.page || 1, params.perPage || 24, params.excludePinned ? 1 : 0, (params.q || '').toLowerCase(),
@@ -268,6 +281,27 @@ async function listPostsUncached(params: ListPostsParams): Promise<PostPage> {
   return { items: rows.map((r) => publicCard(rowToPost(r))), total, page, perPage, hasMore: page * perPage < total };
 }
 
+/** Safe mode listing: only the generated sample videos, never a database row. */
+function demoListPosts(params: ListPostsParams): PostPage {
+  const page = Math.max(1, params.page ?? 1);
+  const perPage = Math.min(60, Math.max(1, params.perPage ?? 24));
+  const sort: SortKey = params.sort ?? 'newest';
+  const q = (params.q || '').trim().toLowerCase();
+  let items = demoPosts().filter((p) => {
+    if (params.siteId && p.siteId !== params.siteId) return false;
+    if (params.kind === 'gallery') return false;
+    if (params.category && !p.categories.some((c) => c.toLowerCase() === params.category!.toLowerCase())) return false;
+    if (q && !`${p.title} ${p.siteName} ${p.categories.join(' ')}`.toLowerCase().includes(q)) return false;
+    return true;
+  });
+  if (sort === 'trending' || sort === 'viewed') items = [...items].sort((a, b) => b.views - a.views);
+  else if (sort === 'liked') items = [...items].sort((a, b) => b.likes - a.likes);
+  else if (sort === 'oldest') items = [...items].reverse();
+  const total = items.length;
+  const start = (page - 1) * perPage;
+  return { items: items.slice(start, start + perPage), total, page, perPage, hasMore: page * perPage < total };
+}
+
 async function countPosts(whereSql: string, values: unknown[]): Promise<number> {
   const r = await one<{ n: number }>(`SELECT COUNT(*)::int AS n FROM posts p ${whereSql}`, values);
   return r?.n ?? 0;
@@ -275,6 +309,8 @@ async function countPosts(whereSql: string, values: unknown[]): Promise<number> 
 
 export async function getPostById(id: string): Promise<(PostCard & { postDescription: string | null; siteDomain: string }) | null> {
   await ensureBooted();
+  const { videos: safe } = await safeMode();
+  if (safe) return demoPostById(id);
   return cached('post:' + id, 20_000, () => getPostByIdUncached(id));
 }
 
@@ -299,6 +335,8 @@ async function getPostByIdUncached(id: string): Promise<(PostCard & { postDescri
  * tag-matching posts from other houses.
  */
 export async function relatedPosts(post: PostCard, limit = 8): Promise<PostCard[]> {
+  const { videos: safe } = await safeMode();
+  if (safe) return demoRelatedPosts(post.id, limit);
   return cached('related:v2:' + post.id + ':' + limit, 60_000, () => relatedPostsUncached(post, limit));
 }
 
@@ -325,6 +363,8 @@ async function relatedPostsUncached(post: PostCard, limit: number): Promise<Post
 }
 
 export async function getPinned(limit = 6): Promise<PostCard[]> {
+  const { videos: safe } = await safeMode();
+  if (safe) return [];
   const rows = await many<Row>(`SELECT ${POST_SELECT} WHERE p.status = 'published' AND p.pinned_at IS NOT NULL ORDER BY p.pinned_at DESC LIMIT $1`, [limit]);
   return rows.map((r) => publicCard(rowToPost(r)));
 }
@@ -338,7 +378,18 @@ export interface HomeData {
 
 export async function getHomeData(): Promise<HomeData> {
   await ensureBooted();
-  return cached('home-data', 25_000, async () => {
+  const { videos: safe } = await safeMode();
+  return cached('home-data:' + (safe ? 'safe' : 'live'), 25_000, async () => {
+    if (safe) {
+      const sites = await listSitesWithCounts();
+      const demo = demoPosts();
+      return {
+        sites,
+        trending: [...demo].sort((a, b) => b.views - a.views).slice(0, 10),
+        pinned: [],
+        stats: { posts: demo.length, videos: demo.length, sites: sites.filter((s) => s.enabled).length, today: demo.length },
+      };
+    }
     const [sites, trending, pinned, statRow] = await Promise.all([
       listSitesWithCounts(),
       listPosts({ sort: 'trending', perPage: 10, page: 1 }),
@@ -364,6 +415,8 @@ export async function getTrendingToday(limit = 30): Promise<PostCard[]> {
 }
 
 export async function listCategories(limit = 40, siteId?: string): Promise<Array<{ slug: string; label: string; count: number }>> {
+  const { videos: safe } = await safeMode();
+  if (safe) return [];
   const rows = await many<{ slug: string; label: string; n: number }>(`
     SELECT s.slug, COALESCE(MAX(s.label), s.slug) AS label, COUNT(*)::int AS n FROM (
       SELECT jsonb_array_elements_text(p.category_slugs) AS slug,
@@ -417,7 +470,10 @@ export async function listThreads(onlyPublished = true): Promise<ThreadItem[]> {
        ${onlyPublished ? `WHERE t.status = 'published'` : ''}
        ORDER BY (t.pinned_at IS NOT NULL) DESC, t.pinned_at DESC NULLS LAST, t.created_at DESC LIMIT 150`,
     );
-    return rows.map(rowToThread);
+    const items = rows.map(rowToThread);
+    // Safe mode for videos: never show user-posted images either.
+    const { videos: safe } = await safeMode();
+    return safe ? items.map((t) => ({ ...t, imageUrl: null })) : items;
   });
 }
 
@@ -468,6 +524,8 @@ export async function getThread(id: string): Promise<{ thread: ThreadItem; repli
     );
     const thread = rowToThread(r);
     thread.views += 1;
+    const { videos: safe } = await safeMode();
+    if (safe) thread.imageUrl = null;
     return {
       thread,
       replies: replyRows.map((x) => ({
@@ -526,6 +584,8 @@ export async function likedPostIds(userId: string): Promise<Set<string>> {
 
 export async function listLikedPosts(userId: string, limit = 60): Promise<PostCard[]> {
   await ensureBooted();
+  const { videos: safe } = await safeMode();
+  if (safe) return [];
   const rows = await many<Row>(
     `SELECT ${POST_SELECT} JOIN likes l ON l.post_id = p.id AND l.user_id = $1 ORDER BY l.created_at DESC LIMIT $2`,
     [userId, limit],
@@ -536,6 +596,8 @@ export async function listLikedPosts(userId: string, limit = 60): Promise<PostCa
 /** Posts this member unlocked with Kisses, newest unlock first. */
 export async function listUnlockedPosts(userId: string, limit = 40): Promise<PostCard[]> {
   await ensureBooted();
+  const { videos: safe } = await safeMode();
+  if (safe) return [];
   const rows = await many<Row>(
     `SELECT ${POST_SELECT} JOIN post_unlocks u ON u.post_id = p.id AND u.user_id = $1
      WHERE p.status = 'published' ORDER BY u.created_at DESC LIMIT $2`,
@@ -545,6 +607,12 @@ export async function listUnlockedPosts(userId: string, limit = 40): Promise<Pos
 }
 
 export async function randomPostId(siteId?: string): Promise<string | null> {
+  const { videos: safe } = await safeMode();
+  if (safe) {
+    const demo = demoPosts().filter((p) => !siteId || p.siteId === siteId);
+    if (!demo.length) return null;
+    return demo[Math.floor(Math.random() * demo.length)]!.id;
+  }
   const r = siteId
     ? await one<{ id: string }>(`SELECT id FROM posts WHERE status = 'published' AND site_id = $1 ORDER BY RANDOM() LIMIT 1`, [siteId])
     : await one<{ id: string }>(`SELECT id FROM posts WHERE status = 'published' ORDER BY RANDOM() LIMIT 1`);

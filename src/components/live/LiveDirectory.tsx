@@ -33,6 +33,11 @@ function profileUrl(username: string, affiliateBase: string): string {
   return `https://stripchat.com/${encodeURIComponent(username)}`;
 }
 
+/** Sample rooms (Safe mode for Live) use negative ids and carry no stream URL. */
+function isSampleRoom(room: LiveRoom): boolean {
+  return room.id < 0;
+}
+
 async function detectCountry(): Promise<string> {
   try {
     const cached = sessionStorage.getItem(GEO_CACHE_KEY);
@@ -145,6 +150,7 @@ function HlsVideo({ room, muted }: { room: LiveRoom; muted: boolean }) {
 
 function RoomCard({ room, onOpen }: { room: LiveRoom; onOpen: (room: LiveRoom) => void }) {
   const accent = accentFor(room.id);
+  const sample = isSampleRoom(room);
   return (
     <button
       type="button"
@@ -167,7 +173,7 @@ function RoomCard({ room, onOpen }: { room: LiveRoom; onOpen: (room: LiveRoom) =
         )}
         <span aria-hidden className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/10 to-black/35" />
 
-        <span className="live-badge"><span className="live-dot" aria-hidden /> Live</span>
+        {sample ? <span className="live-badge">Sample</span> : <span className="live-badge"><span className="live-dot" aria-hidden /> Live</span>}
         {room.viewers > 0 ? (
           <span className="live-viewers"><Eye className="size-2.5" aria-hidden /> {formatCompactNumber(room.viewers)}</span>
         ) : null}
@@ -727,7 +733,19 @@ export function LiveDirectory({ initial, affiliateUrl, initialCountry = '' }: Li
               onClick={(e) => { if (e.target === e.currentTarget) closeTheater(); }}
             >
               <div className="absolute inset-0">
-                <HlsVideo key={active.id} room={active} muted={muted} />
+                {isSampleRoom(active) ? (
+                  <div className="relative size-full">
+                    {active.snapshotUrl ? <img src={active.snapshotUrl} alt="" className="absolute inset-0 size-full object-cover opacity-55" /> : null}
+                    <div className="absolute inset-0 grid place-items-center p-6 text-center">
+                      <div>
+                        <p className="font-display text-xl font-extrabold text-white sm:text-2xl">Sample room — stream hidden</p>
+                        <p className="mt-1.5 text-sm leading-relaxed text-white/70">Safe mode is on for Live. Real rooms and streams are hidden.</p>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <HlsVideo key={active.id} room={active} muted={muted} />
+                )}
               </div>
 
               {/* Soft vignette so the controls read on bright streams */}
@@ -736,7 +754,7 @@ export function LiveDirectory({ initial, affiliateUrl, initialCountry = '' }: Li
               {/* Top chrome */}
               <div className={cn('absolute inset-x-3 top-3 z-10 flex items-start justify-between gap-2 transition-opacity duration-500', controlsOn ? 'opacity-100' : 'pointer-events-none opacity-0')}>
                 <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                  <span className="live-badge !static"><span className="live-dot" aria-hidden /> Live</span>
+                  {isSampleRoom(active) ? <span className="live-badge !static">Sample</span> : <span className="live-badge !static"><span className="live-dot" aria-hidden /> Live</span>}
                   <span className="truncate rounded-pill bg-black/55 px-2.5 py-1 text-xs font-extrabold text-white backdrop-blur-sm">{active.username}</span>
                   {active.viewers > 0 ? <span className="inline-flex items-center gap-1 rounded-pill bg-black/55 px-2 py-1 text-[0.66rem] font-bold text-white/85 backdrop-blur-sm"><Eye className="size-3" aria-hidden /> {active.viewers.toLocaleString()}</span> : null}
                   {active.hd ? <span className="rounded-md bg-black/55 px-1.5 py-0.5 text-[0.56rem] font-extrabold text-brass backdrop-blur-sm">HD</span> : null}
@@ -769,12 +787,16 @@ export function LiveDirectory({ initial, affiliateUrl, initialCountry = '' }: Li
                   {active.country ? <><Globe className="size-3" aria-hidden /> {countryName(active.country)}</> : (active.languages[0] || 'Live now')}
                 </span>
                 <div className="flex items-center gap-1.5">
-                  <button type="button" onClick={() => setMuted((m) => !m)} aria-label={muted ? 'Turn sound on' : 'Mute sound'} className="grid size-9 place-items-center rounded-full bg-black/55 text-white backdrop-blur-sm transition-colors hover:bg-black/85">
-                    {muted ? <VolumeX className="size-4" aria-hidden /> : <Volume2 className="size-4" aria-hidden />}
-                  </button>
-                  <a href={profileUrl(active.username, affiliateUrl)} target="_blank" rel="noopener noreferrer" className="signal-gradient inline-flex items-center gap-1.5 rounded-pill px-3.5 py-2 text-xs font-extrabold text-primary-foreground shadow-glow transition-transform hover:-translate-y-0.5">
-                    Open on Stripchat <ExternalLink className="size-3.5" aria-hidden />
-                  </a>
+                  {!isSampleRoom(active) ? (
+                    <>
+                      <button type="button" onClick={() => setMuted((m) => !m)} aria-label={muted ? 'Turn sound on' : 'Mute sound'} className="grid size-9 place-items-center rounded-full bg-black/55 text-white backdrop-blur-sm transition-colors hover:bg-black/85">
+                        {muted ? <VolumeX className="size-4" aria-hidden /> : <Volume2 className="size-4" aria-hidden />}
+                      </button>
+                      <a href={profileUrl(active.username, affiliateUrl)} target="_blank" rel="noopener noreferrer" className="signal-gradient inline-flex items-center gap-1.5 rounded-pill px-3.5 py-2 text-xs font-extrabold text-primary-foreground shadow-glow transition-transform hover:-translate-y-0.5">
+                        Open on Stripchat <ExternalLink className="size-3.5" aria-hidden />
+                      </a>
+                    </>
+                  ) : null}
                 </div>
               </div>
             </div>

@@ -127,7 +127,10 @@ export function countryName(code: string): string {
 
 /** Same-origin proxy URL for a Stripchat snapshot (their CDN blocks cross-origin <img> on many edges). */
 export function liveImage(url: string): string {
-  return url ? `/api/live/img?u=${encodeURIComponent(url)}` : '';
+  if (!url) return '';
+  // Local generated placeholders (Safe mode) are served by this app already.
+  if (url.startsWith('/')) return url;
+  return `/api/live/img?u=${encodeURIComponent(url)}`;
 }
 
 export function isValidCountry(code: string): boolean {

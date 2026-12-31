@@ -51,7 +51,7 @@ export function Pagination({ page, perPage, total, basePath, query = {}, anchor,
     <nav aria-label="Pagination" className={cn('flex flex-col items-center gap-3 pt-8', className)}>
       <div className="flex flex-wrap items-center justify-center gap-1.5">
         {current > 1 ? (
-          <Link href={hrefFor(basePath, query, current - 1, anchor)} aria-label="Previous page" scroll className="inline-flex h-9 items-center gap-1 rounded-pill border border-line bg-surface/70 px-3.5 text-xs font-bold text-foreground-muted transition-colors hover:border-primary/60 hover:text-foreground">
+          <Link href={hrefFor(basePath, query, current - 1, anchor)} aria-label="Previous page" scroll className="inline-flex h-9 items-center gap-1 rounded-pill border border-line bg-surface/70 px-3.5 text-xs font-bold text-foreground-muted transition-all duration-300 hover:-translate-y-0.5 hover:border-primary/60 hover:text-foreground">
             <ChevronLeft className="size-3.5" aria-hidden /> Prev
           </Link>
         ) : (
@@ -69,14 +69,14 @@ export function Pagination({ page, perPage, total, basePath, query = {}, anchor,
             aria-label={`Page ${item}`}
             scroll
             aria-current={item === current ? 'page' : undefined}
-            className={cn('grid h-9 min-w-9 place-items-center rounded-pill px-3 text-xs font-extrabold tabular-nums transition-colors', item === current ? 'signal-gradient text-primary-foreground shadow-glow' : 'border border-line bg-surface/70 text-foreground-muted hover:border-primary/60 hover:text-foreground')}
+            className={cn('grid h-9 min-w-9 place-items-center rounded-pill px-3 text-xs font-extrabold tabular-nums transition-all duration-300', item === current ? 'signal-gradient text-primary-foreground shadow-glow' : 'border border-line bg-surface/70 text-foreground-muted hover:-translate-y-0.5 hover:border-primary/60 hover:text-foreground')}
           >
             {item}
           </Link>
         ))}
 
         {current < totalPages ? (
-          <Link href={hrefFor(basePath, query, current + 1, anchor)} aria-label="Next page" scroll className="inline-flex h-9 items-center gap-1 rounded-pill border border-line bg-surface/70 px-3.5 text-xs font-bold text-foreground-muted transition-colors hover:border-primary/60 hover:text-foreground">
+          <Link href={hrefFor(basePath, query, current + 1, anchor)} aria-label="Next page" scroll className="inline-flex h-9 items-center gap-1 rounded-pill border border-line bg-surface/70 px-3.5 text-xs font-bold text-foreground-muted transition-all duration-300 hover:-translate-y-0.5 hover:border-primary/60 hover:text-foreground">
             Next <ChevronRight className="size-3.5" aria-hidden />
           </Link>
         ) : (
