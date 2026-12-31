@@ -22,15 +22,12 @@ interface WatchPlayerProps {
 }
 
 /**
- * EroMe and VideoCelebs files reject requests without their own Referer, so they go through /api/video.
- * VideoCelebs links carry short-lived tokens, so the post id goes along and the route resolves a fresh one.
+ * VideoCelebs files reject requests without their own Referer, so they go through /api/video.
+ * Their links carry short-lived tokens, so the post id goes along and the route resolves a fresh one.
  */
 function playbackUrl(url: string, postId: string): string {
   try {
     const parsed = new URL(url);
-    if (/^v\d+\.erome\.com$/i.test(parsed.hostname)) {
-      return `/api/video?url=${encodeURIComponent(url)}`;
-    }
     if (/(^|\.)videocelebs\.net$/i.test(parsed.hostname)) {
       return `/api/video?post=${encodeURIComponent(postId)}&url=${encodeURIComponent(url)}`;
     }

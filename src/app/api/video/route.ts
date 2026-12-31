@@ -7,21 +7,20 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 /**
- * Stream an EroMe or VideoCelebs video file to the browser.
+ * Stream a VideoCelebs video file to the browser.
  *
- * Their video hosts reject requests that do not carry their own Referer.
+ * Its video host rejects requests that do not carry its own Referer.
  * Browsers cannot set a custom Referer for a <video> element, so the app
- * forwards the byte-range request with the required header. Only these two
- * video hosts are allowed (never an open proxy).
+ * forwards the byte-range request with the required header. Only that host
+ * is allowed (never an open proxy).
  *
- * VideoCelebs file links carry short-lived, IP-bound tokens, so for those the
+ * VideoCelebs file links carry short-lived, IP-bound tokens, so the
  * route takes `?post=<id>` and resolves a fresh file URL from the post's watch
  * page on every cache miss before streaming it.
  */
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
 const ALLOWED_HOSTS: Array<{ test: RegExp; referer: string; origin: string }> = [
-  { test: /^v\d+\.erome\.com$/i, referer: 'https://www.erome.com/', origin: 'https://www.erome.com' },
   { test: /^(www\.)?videocelebs\.net$/i, referer: 'https://videocelebs.net/', origin: 'https://videocelebs.net' },
 ];
 

@@ -49,11 +49,9 @@ Only `NEXT_PUBLIC_*` values reach the browser. Everything else is server-only.
 - **Storage** — `src/lib/storage.ts`: SigV4 `PUT`/`GET`/`DELETE` against U3, path-style, no SDK. The bucket is private (Altare currently limits public buckets), so `publicUrlFor()` returns `${NEXT_PUBLIC_SITE_URL}/api/media/<key>` (or `U3_PUBLIC_URL` if set).
 - **Media proxy** — `src/app/api/media/[...key]/route.ts`: signs a GET, streams the object from U3, sets long-lived immutable caching. Used for logos, theme background, captured covers and gallery images.
 - **Scraping** — `src/lib/scraper/*` with Browserless; key pool in `scraper_keys` (add keys in `/admin → API keys`); runs from `/admin`, from `GET /api/cron/scrape?secret=…`, from the in-process 24 h scheduler, and from `.github/workflows/daily-scrape.yml`.
-  - **DesiHub / DesiBabe** use the listing + sitemap + per-post cloud job (`job-code.ts`).
-  - **SheeshFans** (`adapter: sheeshfans`): Browserless stealth session warms the origin, reads the KVS video sitemap index (`sitemap/?type=videos&from_links_videos=N`), and stores title, poster, categories, publish date and the site player (`https://sheeshfans.com/embed/{id}`).
   - **ENF CMNF** (`adapter: enfcmnf`): Browserless stealth session warms the origin, reads WordPress REST `/wp-json/wp/v2/posts` in batches, and keeps **only posts whose content contains a `<video>`**. Text-only stories are skipped. Poster, direct MP4 source, categories, tags, date and body text are stored.
-  - **EroMe** (`adapter: erome`): Browserless stealth session warms the origin, walks `/explore?page=N` for albums that carry `.album-videos`, opens each `/a/{code}` album, and stores the album title, video posters, direct MP4 URLs and extra photos. EroMe MP4 hosts reject requests without their own Referer, so direct EroMe videos play through `GET /api/video?url=…` (allow-listed to `v\d+.erome.com`, supports Range requests).
-  - All scraping and every request to the source sites happen inside Browserless cloud sessions (`/function?stealth=true` for the three newer houses). Nothing scrapes from the local machine or the app server.
+  - **VideoCelebs** (`adapter: videocelebs`): Browserless stealth session warms the origin, walks the KVS listing pages (`/page/{n}`), opens each post page, and stores the title, poster, direct MP4 sources (falling back to the site's `/embed/{id}` player), actress / movie / TV-show / tag links and the publish date. VideoCelebs file links carry short-lived, IP-bound tokens, so playback goes through `GET /api/video?post=<id>`, which resolves a fresh file URL on every cache miss (allow-listed to `videocelebs.net`, supports Range requests).
+  - All scraping and every request to the source sites happen inside Browserless cloud sessions (`/function?stealth=true`). Nothing scrapes from the local machine or the app server.
 - **Boot** — `src/lib/boot.ts` warms the pool, ensures schema, seeds the scraper key and starts the scheduler once per process.
 
 ## 3. Pages and routes
@@ -64,7 +62,7 @@ Pages: `/` (home), `/s/[siteId]` (house), `/watch/[id]`, `/category/[slug]`, `/s
 - **Random** — `/random` always answers `302` with a relative `Location: /watch/<id>` (never the internal proxy host) and `Cache-Control: no-store` to a random published post (from every house, or one house with `?site=<id>`).
 - **Scroll memory** — `ScrollManager` saves the scroll offset per URL in `sessionStorage`: browser Back, the watch page's Back button and reload return to the same spot. Pagination links carry `#latest` / `#posts` so a page change lands on the list.
 - **Trending** — `/trending` is a redesigned spotlight board (top 3 hero cards, ranks 4–10 heat list, ranks 11–30 grid). The old "How ranking works" box and ranking explainer line were removed; house chips link to each house's trending sort.
-- **Views & likes** — `WatchPlayer` counts a view after 5 seconds of real playback for direct videos and after 5 seconds of visible time for embedded frames (SheeshFans). One view per visitor per post per day (`post_views`). `/api/views` and `/api/likes` run in transactions, verify the post exists, recompute the like count from `likes`, and invalidate the server query cache so cards and watch pages show the new number at once.
+- **Views & likes** — `WatchPlayer` counts a view after 5 seconds of real playback for direct videos and after 5 seconds of visible time for embedded frames (the VideoCelebs `/embed/{id}` fallback). One view per visitor per post per day (`post_views`). `/api/views` and `/api/likes` run in transactions, verify the post exists, recompute the like count from `likes`, and invalidate the server query cache so cards and watch pages show the new number at once.
 - **Threads** — signed-in members start threads and reply on `/threads` and `/threads/[id]` (one optional image per thread, up to 8 MB). `/admin → Threads` edits a thread's title and text, pins/unpins it, hides/publishes it or deletes it with its replies. The old `/gallery` URL redirects to `/threads`.
 - **Admin console chrome** — `/admin` has its own top bar and hides the visitor navbar, mobile bottom nav and companion chat.
 
@@ -74,7 +72,7 @@ API routes:
 |---|---|
 | `GET /health` | Liveness + DB readiness + published post count. Health check path on Altare. |
 | `GET /api/media/[...key]` | Stream an object from the private U3 bucket. |
-| `GET/HEAD /api/video?url=…` | Stream an EroMe MP4 with the required Referer and byte-Range passthrough (allow-listed to `v\d+.erome.com`). |
+| `GET/HEAD /api/video` | Stream a VideoCelebs MP4 with the required Referer and byte-Range passthrough. `?post=<id>` resolves a fresh, tokenised file URL on every cache miss (allow-listed to `videocelebs.net`). |
 | `/api/auth/login`, `/api/auth/signup`, `/api/auth/logout`, `/api/auth/me` | Member accounts. |
 | `/api/likes`, `/api/views` | Likes (signed-in, toggle, transaction + cache invalidation) and view counting (one per visitor/post/day). |
 | `/api/threads`, `/api/threads/upload`, `/api/threads/[id]/replies` | Member threads: list, create, attach one image, reply. |
@@ -122,10 +120,9 @@ Deployments → build log for the server `velvet`.
 src/app/            pages + API routes (App Router)
 src/components/     UI (layout, admin, showcase, chat)
 src/lib/            db, env, auth, accounts, storage, admin, boot, scraper/*
-scripts/            start.mjs (Altare start), deploy.mjs (push + health), seed-import.mjs
+scripts/            start.mjs (Altare start), deploy.mjs (push + health)
 .github/workflows/  daily-scrape.yml (scheduled scrape ping)
 public/             static assets
-seed-data/          raw scrape exports (git-ignored, local only)
 .tmp/               scratch (git-ignored)
 ```
 
@@ -144,7 +141,7 @@ The site moved from BotKeep + Supabase (Postgres/Auth/Storage) to Altare:
 - **TLS:** keep `ssl: { rejectUnauthorized: false }` for the DB; Altare's database certificate is self-signed.
 - **`NEXT_PUBLIC_*` is baked at build time.** Change `NEXT_PUBLIC_SITE_URL` on Altare only together with a redeploy.
 - **Scraper keys** are stored in `scraper_keys` (not env); add more Browserless keys in `/admin → API keys`.
-- **Seed import:** `node scripts/seed-import.mjs` loads `seed-data/desihub/export` and `seed-data/desibabe/export` into the database (idempotent). `seed-data/` is local-only and git-ignored.
+- **Adding a house:** insert a row in `sites` from `/admin → Sites`, or add an entry to `SITE_SEEDS` in `src/lib/scraper/sites.ts`. Only index sources whose performers consented to public distribution.
 
 ## 9. Velvet Kisses (in-app currency)
 

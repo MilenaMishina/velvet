@@ -48,15 +48,11 @@ interface DemoHouse { name: string; accent: string; domain: string }
 
 const DEMO_HOUSES: Record<string, DemoHouse> = {
   videocelebs: { name: 'VideoCelebs', accent: '#FFB020', domain: 'videocelebs.net' },
-  sheeshfans: { name: 'SheeshFans', accent: '#FF4F8B', domain: 'sheeshfans.com' },
-  enfcmnf: { name: 'ENF CMNF', accent: '#9B6DFF', domain: 'enfcmnf.com' },
-  desihub: { name: 'DesiHub', accent: '#FF3D7F', domain: 'desihub.com' },
-  desibabe: { name: 'DesiBabe', accent: '#B26BFF', domain: 'desibabe.com' },
-  erome: { name: 'EroMe', accent: '#38BDF8', domain: 'erome.com' },
+  enfcmnf: { name: 'ENF CMNF', accent: '#9B6DFF', domain: 'enf-cmnf.cc' },
 };
 
-/** Which house each sample card belongs to (two houses get two samples). */
-const DEMO_HOUSE_ORDER = ['videocelebs', 'sheeshfans', 'enfcmnf', 'desihub', 'desibabe', 'erome', 'videocelebs', 'desihub'];
+/** Which house each sample card belongs to (the two houses alternate). */
+const DEMO_HOUSE_ORDER = ['videocelebs', 'enfcmnf', 'videocelebs', 'enfcmnf', 'videocelebs', 'enfcmnf', 'videocelebs', 'enfcmnf'];
 
 /**
  * The sample videos shown in Safe mode. They are NOT database rows: every field

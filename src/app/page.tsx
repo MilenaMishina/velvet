@@ -19,7 +19,7 @@ const HOME_PAGE_SIZE = 24;
 
 export const metadata: Metadata = {
   title: 'Velvet — every house, one index',
-  description: 'Browse the adult video houses Velvet indexes — VideoCelebs, SheeshFans, ENF CMNF, DesiHub, DesiBabe, EroMe and more, newest first.',
+  description: 'Browse the adult video houses Velvet indexes — VideoCelebs and ENF CMNF — newest first.',
 };
 
 export const dynamic = 'force-dynamic';

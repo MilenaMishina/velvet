@@ -14,8 +14,8 @@ export interface SiteScrapeConfig {
   listingPages?: number;   // how many listing pages to refresh each run
   postPattern?: string;    // regex-ish description only, for docs
   hasFeeds?: boolean;
-  /** Newer houses run through their own Browserless cloud adapter. */
-  adapter?: 'sheeshfans' | 'enfcmnf' | 'erome' | 'videocelebs';
+  /** Houses with a dedicated Browserless cloud adapter use this instead of the sitemap path. */
+  adapter?: 'enfcmnf' | 'videocelebs';
 }
 
 export interface SiteSeed {
@@ -48,20 +48,6 @@ export const SITE_SEEDS: SiteSeed[] = [
     scrapeConfig: { adapter: 'videocelebs', listingPattern: '/page/{n}', listingPages: 3 },
   },
   {
-    id: 'sheeshfans',
-    name: 'SheeshFans',
-    domain: 'sheeshfans.com',
-    baseUrl: 'https://sheeshfans.com',
-    tagline: 'OnlyFans leaks, viral clips and creator drops',
-    description:
-      'SheeshFans — the fast-growing tube for OnlyFans leaks, TikTok nudes and viral clips. Every video page carries its title, poster, tags and in-site player.',
-    accent: '#FF4F8B',
-    accent2: '#FFC857',
-    position: 2,
-    aspectRatio: 0.75,
-    scrapeConfig: { adapter: 'sheeshfans', sitemap: '/sitemap.xml', listingPages: 3 },
-  },
-  {
     id: 'enfcmnf',
     name: 'ENF CMNF',
     domain: 'enf-cmnf.cc',
@@ -71,51 +57,9 @@ export const SITE_SEEDS: SiteSeed[] = [
       'The ENF / CMNF fantasy blog — embarrassment, forced nudity and public exposure scenes. Only posts that carry a video are indexed; text-only stories stay on the blog.',
     accent: '#9B6DFF',
     accent2: '#5AC8FA',
-    position: 3,
+    position: 2,
     aspectRatio: 0.75,
     scrapeConfig: { adapter: 'enfcmnf', listingPages: 3 },
-  },
-  {
-    id: 'desihub',
-    name: 'DesiHub',
-    domain: 'desihub.sh',
-    baseUrl: 'https://desihub.sh',
-    tagline: 'Desi leaks, exclusives and premium drops',
-    description:
-      'The original DesiHub archive — model collections, leaked clips and premium drops from the desi web, indexed post by post with every video on the page.',
-    accent: '#FF3D7F',
-    accent2: '#FFA94D',
-    position: 4,
-    aspectRatio: 0.75,
-    scrapeConfig: { sitemap: '/sitemap.xml', listingPattern: '/page/{n}', listingPages: 3 },
-  },
-  {
-    id: 'desibabe',
-    name: 'DesiBabe',
-    domain: 'desibabe.co',
-    baseUrl: 'https://desibabe.co',
-    tagline: 'Fast-growing desi tube with daily updates',
-    description:
-      'DesiBabe’s catalogue of desi videos, photo sets and influencer leaks — every post on the site, refreshed daily.',
-    accent: '#B26BFF',
-    accent2: '#FF7AD9',
-    position: 5,
-    aspectRatio: 0.61,
-    scrapeConfig: { sitemap: '/sitemap.xml', listingPattern: '/page/{n}', listingPages: 3 },
-  },
-  {
-    id: 'erome',
-    name: 'EroMe',
-    domain: 'erome.com',
-    baseUrl: 'https://www.erome.com',
-    tagline: 'Amateur video albums shared by the community',
-    description:
-      'EroMe is a huge community library of amateur porn videos and photo sets. Velvet indexes the albums that contain video, with every clip and extra photo on the post page.',
-    accent: '#38BDF8',
-    accent2: '#818CF8',
-    position: 6,
-    aspectRatio: 0.75,
-    scrapeConfig: { adapter: 'erome', listingPages: 3 },
   },
 ];
 

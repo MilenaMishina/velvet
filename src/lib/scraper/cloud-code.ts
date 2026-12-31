@@ -1,11 +1,11 @@
 /**
- * Browserless cloud job for the newer houses (SheeshFans, ENF CMNF, EroMe).
+ * Browserless cloud job for the houses with a dedicated adapter (ENF CMNF, VideoCelebs).
  *
  * Runs ONLY inside a Browserless cloud browser session via POST /function.
  * It never executes on the local machine or on the app server. The session
  * warms the real origin first (clearing Cloudflare / Bunny challenges in a
- * stealth browser), then the page fetches the site's own sitemap, WordPress
- * REST feed or listing pages with the challenge cookies already attached.
+ * stealth browser), then the page fetches the site's own WordPress REST feed
+ * or listing pages with the challenge cookies already attached.
  *
  * Must stay self-contained (no imports) and backtick-free.
  */
@@ -32,7 +32,7 @@ export default async ({ page, context }) => {
   let warmTitle = '';
   for (let attempt = 0; attempt < 3; attempt++) {
     try { await page.goto(origin + '/', { waitUntil: 'domcontentloaded', timeout: 45000 }); } catch (e) {}
-    const maxWait = adapter === 'sheeshfans' ? 2500 : 18000;
+    const maxWait = 18000;
     const deadline = Date.now() + maxWait;
     do {
       await new Promise(function (r) { setTimeout(r, 900); });
@@ -78,76 +78,6 @@ export default async ({ page, context }) => {
         return { ok: false, status: 0, text: '', error: String((e && e.message) || e) };
       } finally { clearTimeout(timer); }
     };
-
-    /* ───────────────────────── SheeshFans (KVS tube) ───────────────────────── */
-    if (adapter === 'sheeshfans') {
-      const index = await fetchText(origin + '/sitemap.xml');
-      const sitemapUrls = [];
-      const locRe = /<loc>\s*([^<\s]+)\s*<\/loc>/g;
-      let m;
-      while ((m = locRe.exec(index.text))) {
-        const u = decode(m[1]);
-        if (/type=videos/.test(u) && sitemapUrls.indexOf(u) < 0) sitemapUrls.push(u);
-      }
-      if (!sitemapUrls.length) sitemapUrls.push(origin + '/sitemap/?type=videos&from_links_videos=1');
-      const records = [];
-      let scanned = 0;
-      let scannedMaps = 0;
-      let errors = 0;
-      for (const sm of sitemapUrls.slice(0, ctx.backfill ? 60 : 40)) {
-        if (records.length >= limit || performance.now() - started > budgetMs) break;
-        const res = await fetchText(sm);
-        if (!res.ok) { errors++; continue; }
-        scannedMaps++;
-        const blockRe = /<url>([\s\S]*?)<\/url>/g;
-        let b;
-        while ((b = blockRe.exec(res.text))) {
-          if (records.length >= limit) break;
-          const block = b[1];
-          const get = function (tag) {
-            const re = new RegExp('<' + tag + '[^>]*>([\\s\\S]*?)<\\/' + tag + '>');
-            const mm = block.match(re);
-            if (!mm) return '';
-            let v = mm[1].trim();
-            v = v.replace(/^<!\[CDATA\[/, '').replace(/\]\]>$/, '');
-            return decode(v.trim());
-          };
-          const url = get('loc');
-          const idm = url.match(/\/video\/(\d+)\/([^\/?#]+)?/);
-          if (!idm) continue;
-          scanned++;
-          if (known.has(url)) continue;
-          const vid = idm[1];
-          const slugPart = (idm[2] || 'video').replace(/[^a-z0-9-]/gi, '').replace(/-+/g, '-').slice(0, 90) || 'video';
-          const title = get('video:title') || get('image:title') || ('Video ' + vid);
-          const desc = get('video:description');
-          const thumb = abs(get('video:thumbnail_loc') || get('image:loc'));
-          const cats = [];
-          const catRe = /<video:category>([\s\S]*?)<\/video:category>/g;
-          let cm;
-          while ((cm = catRe.exec(block))) {
-            const c = decode(cm[1].replace(/^<!\[CDATA\[/, '').replace(/\]\]>$/, '').trim());
-            if (c) cats.push(c);
-          }
-          const pub = get('video:publication_date');
-          records.push({
-            type: 'video',
-            url: url,
-            slug: vid + '-' + slugPart,
-            name: title,
-            title: title,
-            description: desc || null,
-            thumbnail_url: thumb || null,
-            images: thumb ? [thumb] : [],
-            embeds: [origin + '/embed/' + vid],
-            categories: cats,
-            category_links: cats.map(function (c) { return { slug: c.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, ''), label: c }; }),
-            created_at: pub ? pub + 'T00:00:00Z' : null,
-          });
-        }
-      }
-      return { records: records, scanned: scanned, scannedMaps: scannedMaps, errors: errors, elapsedMs: Math.round(performance.now() - started) };
-    }
 
     /* ──────────────────────── ENF CMNF (WordPress, video posts only) ────────── */
     if (adapter === 'enfcmnf') {
@@ -229,100 +159,6 @@ export default async ({ page, context }) => {
         }
       }
       return { records: records, scanned: scanned, errors: errors, elapsedMs: Math.round(performance.now() - started) };
-    }
-
-    /* ───────────────────────────── EroMe (video albums) ────────────────────── */
-    if (adapter === 'erome') {
-      const albums = [];
-      const seenAlbums = new Set();
-      let scanned = 0;
-      let errors = 0;
-      const maxListPages = ctx.backfill ? 110 : Math.min(30, Math.max(pages, 10));
-      for (let p = 1; p <= maxListPages && albums.length < maxAlbums; p++) {
-        if (performance.now() - started > budgetMs) break;
-        const listUrl = origin + '/explore' + (p > 1 ? '?page=' + p : '');
-        const res = await fetchText(listUrl);
-        if (!res.ok) { errors++; continue; }
-        const doc = new DOMParser().parseFromString(res.text, 'text/html');
-        for (const a of Array.from(doc.querySelectorAll('a.album-link, a[href*="/a/"]'))) {
-          if (albums.length >= maxAlbums) break;
-          const href = a.href || '';
-          const mm = href.match(/\/a\/([A-Za-z0-9]+)/);
-          if (!mm) continue;
-          const code = mm[1];
-          if (seenAlbums.has(code)) continue;
-          const box = a.closest('.album-thumbnail-container') || a.parentElement || a;
-          if (!box.querySelector('.album-videos')) continue; // only albums that contain at least one video
-          seenAlbums.add(code);
-          const img = box.querySelector('img');
-          const thumbRaw = img ? (img.getAttribute('data-src') || img.getAttribute('src') || '') : '';
-          let title = (img && img.getAttribute('alt')) || '';
-          title = title.replace(/\s*#[A-Za-z0-9_-]+\s*$/, '').trim() || code;
-          const albumUrl = origin + '/a/' + code;
-          scanned++;
-          if (known.has(albumUrl)) continue;
-          albums.push({ code: code, url: albumUrl, title: title, thumb: thumbRaw ? abs(thumbRaw) : '' });
-        }
-      }
-      const records = [];
-      let next = 0;
-      const workerCount = Math.min(4, albums.length || 1);
-      const worker = async function () {
-        for (;;) {
-          if (next >= albums.length || performance.now() - started > budgetMs) return;
-          const item = albums[next++];
-          const res = await fetchText(item.url);
-          if (!res.ok) { errors++; continue; }
-          const doc = new DOMParser().parseFromString(res.text, 'text/html');
-          const h1 = doc.querySelector('h1');
-          const title = (h1 && h1.textContent ? h1.textContent.trim() : '') || item.title;
-          const metaDesc = doc.querySelector('meta[name="description"]');
-          const desc = metaDesc ? (metaDesc.getAttribute('content') || '') : '';
-          const videos = [];
-          for (const v of Array.from(doc.querySelectorAll('video'))) {
-            const poster = v.getAttribute('poster') || '';
-            const srcs = Array.from(v.querySelectorAll('source')).map(function (s) { return s.getAttribute('src'); }).filter(Boolean);
-            const direct = v.getAttribute('src');
-            if (direct) srcs.unshift(direct);
-            const mp4 = srcs.find(function (s) { return /\.mp4(\?|$)/i.test(s); });
-            if (!mp4 || videos.some(function (x) { return x.src === mp4; })) continue;
-            videos.push({ src: abs(mp4), poster: poster ? abs(poster) : '' });
-          }
-          if (!videos.length) continue;
-          const photos = [];
-          const seenPhotos = new Set();
-          for (const box of Array.from(doc.querySelectorAll('div.img'))) {
-            const imgEl = box.querySelector('img.img-front');
-            const raw = box.getAttribute('data-src') || (imgEl ? imgEl.getAttribute('src') : '') || '';
-            if (!raw) continue;
-            const u = abs(raw);
-            if (!u || seenPhotos.has(u)) continue;
-            seenPhotos.add(u);
-            photos.push(u);
-          }
-          const videoImages = videos.map(function (v) { return v.poster || item.thumb; }).filter(Boolean);
-          const images = videoImages.concat(photos);
-          records.push({
-            type: 'video',
-            url: item.url,
-            slug: item.code,
-            name: title,
-            title: title,
-            description: desc || null,
-            thumbnail_url: videoImages[0] || item.thumb || null,
-            images: images,
-            embeds: videos.map(function (v) { return v.src; }),
-            categories: [],
-            category_links: [],
-            created_at: null,
-          });
-        }
-      };
-      await Promise.all(Array.from({ length: workerCount }, worker));
-      const order = {};
-      albums.forEach(function (a, i) { order[a.code] = i; });
-      records.sort(function (a, b) { return (order[a.slug] || 0) - (order[b.slug] || 0); });
-      return { records: records, scanned: scanned, albumsFound: albums.length, errors: errors, elapsedMs: Math.round(performance.now() - started) };
     }
 
     /* ─────────────────────────── VideoCelebs (KVS tube) ────────────────────── */

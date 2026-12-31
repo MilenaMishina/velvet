@@ -8,7 +8,7 @@ import type { ScrapedPostRecord } from '@/lib/scraper/ingest';
  * bot-challenge clearance, listing/sitemap/API fetch) runs inside Browserless.
  */
 
-export type CloudAdapter = 'sheeshfans' | 'enfcmnf' | 'erome' | 'videocelebs';
+export type CloudAdapter = 'enfcmnf' | 'videocelebs';
 
 export interface AdapterSite {
   id: string;
@@ -18,7 +18,7 @@ export interface AdapterSite {
 
 export function cloudAdapterOf(site: AdapterSite): CloudAdapter | null {
   const raw = site.scrape_config?.adapter;
-  return raw === 'sheeshfans' || raw === 'enfcmnf' || raw === 'erome' || raw === 'videocelebs' ? raw : null;
+  return raw === 'enfcmnf' || raw === 'videocelebs' ? raw : null;
 }
 
 interface AdapterOutput {
@@ -50,7 +50,7 @@ export async function runCloudAdapter(
 
   // Send only the URLs we already store for this house so the cloud job can skip
   // them and walk deeper into the sitemap / archive on the next run.
-  // Backfills of very large archives (SheeshFans ~27k videos) need the full list.
+  // Backfills of very large archives need the full list.
   const known = await query<{ url: string }>(
     `SELECT url FROM posts WHERE site_id = $1 ORDER BY scraped_at DESC LIMIT 50000`,
     [site.id],

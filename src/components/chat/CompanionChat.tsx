@@ -20,8 +20,8 @@ function localReply(text: string): string {
   const t = text.toLowerCase();
   if (/trending|hot|popular|best/.test(t)) return 'Trending today is right on the homepage — ranked by what people actually watch. 🔥';
   if (/new|fresh|drop|latest/.test(t)) return 'Fresh uploads are at the bottom of the homepage — newest posts across every house. ✨';
-  if (/desihub|desi ?hub/.test(t)) return 'DesiHub is the first house card on the homepage — tap it for only DesiHub posts. 😉';
-  if (/desibabe|desi ?babe/.test(t)) return 'DesiBabe has its own house page too — tap the DesiBabe card on the homepage. 💋';
+  if (/videocelebs|video ?celebs|celeb/.test(t)) return 'VideoCelebs is the first house card on the homepage — film and TV scenes, actress by actress. 🎬';
+  if (/enf|cmnf/.test(t)) return 'ENF CMNF has its own house card on the homepage — tap it for only those clips. 😉';
   if (/gallery|photo|thread|community/.test(t)) return 'Threads is in the top nav — members start conversations and reply to each other there. Come say hi. 💬';
   if (/search|find|look/.test(t)) return 'Use the search bar up top — type a title, model or tag and I’ll point you to it. 🔍';
   if (/hey|hi\b|hello|morning|evening/.test(t)) return 'Hey you 😘 Ask me what to watch tonight — or just say hi.';
@@ -99,7 +99,7 @@ export function CompanionChat({ enabled, name, greeting }: CompanionChatProps) {
 
   if (!enabled || pathname.startsWith('/admin')) return null;
 
-  const suggestions = ['What should I watch tonight?', 'Show me trending', 'Any new DesiHub drops?'];
+  const suggestions = ['What should I watch tonight?', 'Show me trending', 'Any new VideoCelebs clips?'];
 
   return (
     <>
