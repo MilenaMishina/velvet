@@ -52,9 +52,11 @@ export default async function ArenaPage() {
     /* first boot or a database hiccup must not break the page */
   }
   let leaderboardSettingOn = true;
+  let safeVideos = false;
   try {
     const settings = await getSettings();
     leaderboardSettingOn = settings[ARENA_LEADERBOARD_SETTING] !== '0';
+    safeVideos = settings.safe_mode_videos === '1';
   } catch { /* default on */ }
 
   const showBoard = Boolean(board?.enabled) && leaderboardSettingOn && Boolean(board?.weekly);
@@ -86,6 +88,7 @@ export default async function ArenaPage() {
           <p className="mt-2 max-w-2xl text-sm leading-relaxed text-foreground-muted">
             Quick, tactile mini-games built into Velvet. Every round feeds one weekly leaderboard — finish in the top 3
             before Sunday closes and win Kisses.
+            {safeVideos ? ' Safe mode is on: Jiggle Duel and its 3D preview are hidden.' : ''}
           </p>
         </header>
 
@@ -143,26 +146,40 @@ export default async function ArenaPage() {
             </p>
           </div>
 
-          {/* Showcase: live 3D torso + play affordance */}
+          {/* Showcase: live 3D torso + play affordance (hidden in Safe mode) */}
           <div className="relative min-h-[19rem] p-3 sm:min-h-[24rem] sm:p-4 lg:min-h-full">
-            <div className="arena-showcase relative h-full w-full overflow-hidden">
-              <div aria-hidden className="arena-showcase-sheen" />
-              <ArenaShowcase />
-              <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
-              <div aria-hidden className="pointer-events-none absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-pill bg-black/45 px-2.5 py-1 text-[0.58rem] font-extrabold uppercase tracking-[0.14em] text-white/80 backdrop-blur">
-                <Heart className="size-3 text-primary" aria-hidden /> Live 3D preview
+            {safeVideos ? (
+              <div className="relative h-full min-h-[19rem] w-full overflow-hidden rounded-[1.4rem] border border-white/10 bg-black/40 sm:min-h-[24rem]">
+                <img src="/api/placeholder?seed=arena-sample" alt="" className="absolute inset-0 size-full object-cover opacity-60" />
+                <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/25 to-black/10" />
+                <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-6 text-center">
+                  <span className="inline-flex items-center gap-1.5 rounded-pill border border-white/20 bg-black/55 px-3 py-1 text-[0.58rem] font-extrabold uppercase tracking-[0.14em] text-white/85 backdrop-blur">
+                    <Sparkles className="size-3 text-brass" aria-hidden /> Sample · Safe mode
+                  </span>
+                  <p className="font-display text-xl font-extrabold text-white sm:text-2xl">3D preview hidden</p>
+                  <p className="max-w-xs text-xs leading-relaxed text-white/65 sm:text-sm">Safe mode is on. Jiggle Duel and its 3D model are hidden until the switch is turned off.</p>
+                </div>
               </div>
-              <Link
-                href="/arena/jiggle-duel"
-                aria-label="Play Jiggle Duel now"
-                className="group/play absolute bottom-4 right-4 z-10 inline-flex items-center gap-2.5 rounded-full bg-white py-2 pl-2 pr-5 text-sm font-extrabold text-[#12060f] shadow-[0_18px_40px_-12px_rgba(255,61,127,0.8)] transition-transform hover:scale-105 active:scale-95"
-              >
-                <span className="signal-gradient grid size-10 place-items-center rounded-full text-primary-foreground">
-                  <Play className="size-4 translate-x-[1px] fill-current" aria-hidden />
-                </span>
-                Play now
-              </Link>
-            </div>
+            ) : (
+              <div className="arena-showcase relative h-full w-full overflow-hidden">
+                <div aria-hidden className="arena-showcase-sheen" />
+                <ArenaShowcase />
+                <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
+                <div aria-hidden className="pointer-events-none absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-pill bg-black/45 px-2.5 py-1 text-[0.58rem] font-extrabold uppercase tracking-[0.14em] text-white/80 backdrop-blur">
+                  <Heart className="size-3 text-primary" aria-hidden /> Live 3D preview
+                </div>
+                <Link
+                  href="/arena/jiggle-duel"
+                  aria-label="Play Jiggle Duel now"
+                  className="group/play absolute bottom-4 right-4 z-10 inline-flex items-center gap-2.5 rounded-full bg-white py-2 pl-2 pr-5 text-sm font-extrabold text-[#12060f] shadow-[0_18px_40px_-12px_rgba(255,61,127,0.8)] transition-transform hover:scale-105 active:scale-95"
+                >
+                  <span className="signal-gradient grid size-10 place-items-center rounded-full text-primary-foreground">
+                    <Play className="size-4 translate-x-[1px] fill-current" aria-hidden />
+                  </span>
+                  Play now
+                </Link>
+              </div>
+            )}
           </div>
         </section>
 
